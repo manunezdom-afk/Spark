@@ -62,6 +62,7 @@ const ENGINE_TOPIC_LIMITS: Record<LearningEngine, { min: number; max: number }> 
   roleplay:           { min: 1, max: 3 },
   bridge_builder:     { min: 2, max: 6 },
   socratic:           { min: 1, max: 2 },
+  feynman:            { min: 1, max: 2 },
   test_alternativas:  { min: 1, max: 5 },
   test_desarrollo:    { min: 1, max: 5 },
 };
@@ -72,6 +73,7 @@ export const ENGINE_LABELS: Record<LearningEngine, string> = {
   roleplay:           'Caso real',
   bridge_builder:     'Conectar temas',
   socratic:           'Preguntas guiadas',
+  feynman:            'Método Feynman',
   test_alternativas:  'Prueba de alternativas',
   test_desarrollo:    'Prueba de desarrollo',
 };
@@ -82,6 +84,7 @@ export const ENGINE_DESCRIPTIONS: Record<LearningEngine, string> = {
   roleplay:           'Aplica lo que sabes en un escenario realista con presión.',
   bridge_builder:     'Descubre conexiones no obvias entre materias que creías separadas.',
   socratic:           'Responde preguntas de por qué hasta que el concepto sea tuyo.',
+  feynman:            'Explica un tema complejo a un niño de 10 años sin usar jerga.',
   test_alternativas:  'Preguntas de opción múltiple generadas por IA. Corrección automática.',
   test_desarrollo:    'Preguntas abiertas evaluadas por IA según los conceptos clave del tema.',
 };
@@ -100,6 +103,7 @@ export const ENGINE_TAGS: Record<LearningEngine, string[]> = {
   devils_advocate:    ['debate', 'objeciones', 'rondas'],
   bridge_builder:     ['relaciones', 'mapa mental', 'síntesis'],
   roleplay:           ['aplicación', 'escenario', 'decisión'],
+  feynman:            ['sencillez', 'divulgación', 'claridad'],
   test_alternativas:  ['evaluación', 'nota', 'revisión'],
   test_desarrollo:    ['evaluación', 'nota', 'revisión'],
 };

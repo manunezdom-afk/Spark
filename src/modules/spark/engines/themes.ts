@@ -11,6 +11,7 @@ import {
   ListChecks,
   Spline,
   Swords,
+  Baby,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -128,6 +129,23 @@ const THEMES: Record<Exclude<LearningEngine, 'test_alternativas' | 'test_desarro
     streamingLabel: 'entrando en personaje',
     borderColor: 'rgba(217, 119, 6, 0.55)',
     motif: 'spotlight',
+  },
+  feynman: {
+    Icon: Baby,
+    accent: '#10B981',
+    tint: 'rgba(16, 185, 129, 0.05)',
+    headerGradient:
+      'linear-gradient(120deg, rgba(16,185,129,0.18) 0%, rgba(52,211,153,0.10) 55%, rgba(255,255,255,0) 100%)',
+    stageGradient:
+      'linear-gradient(135deg, rgba(16,185,129,0.10) 0%, rgba(52,211,153,0.06) 45%, rgba(255,255,255,0.02) 100%)',
+    stageGlow:
+      'radial-gradient(circle at 50% 50%, rgba(16,185,129,0.32) 0%, rgba(52,211,153,0.16) 45%, transparent 70%)',
+    coachGradient: 'linear-gradient(90deg, #10B981, #34D399)',
+    vibe: 'Método Feynman',
+    pitch: 'Explica un tema complejo a un niño de 10 años sin usar jerga.',
+    streamingLabel: 'escuchando explicación',
+    borderColor: 'rgba(16, 185, 129, 0.55)',
+    motif: 'rings',
   },
 };
 

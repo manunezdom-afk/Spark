@@ -6,6 +6,7 @@ export type LearningEngine =
   | 'roleplay'
   | 'bridge_builder'
   | 'socratic'
+  | 'feynman'
   | 'test_alternativas'
   | 'test_desarrollo';
 
@@ -218,7 +219,8 @@ export type TurnPayload =
   | DefendVolleyPayload
   | SocraticLayerPayload
   | BridgeProposalPayload
-  | RoleplayScenePayload;
+  | RoleplayScenePayload
+  | FeynmanPayload;
 
 /**
  * Preguntas guiadas (socratic) — una "capa" del camino de profundidad.
@@ -316,6 +318,25 @@ export interface RoleplayScenePayload {
    * sessions persisted before this field existed.
    */
   is_debrief?: boolean;
+}
+
+/**
+ * Método Feynman (feynman) — explicación sencilla de un concepto.
+ * Cada turno de Nova emite este payload indicando la ronda, la réplica
+ * del niño, la jerga técnica detectada y el nivel de claridad.
+ */
+export interface FeynmanPayload {
+  type: 'feynman';
+  /** Ronda: 1=Apertura · 2=Réplica 1 · 3=Réplica 2 · 4=Síntesis/Cierre */
+  round: number;
+  /** Pregunta o réplica en personaje del niño de 10 años. */
+  child_question: string;
+  /** Palabras técnicas o jerga detectada en la explicación del usuario. */
+  jargon_detected: string[];
+  /** Puntuación de simplicidad / claridad calificada por Nova: 0–100. */
+  simplicity_score: number | null;
+  /** Comentario gracioso o reacción ingeniosa del niño. */
+  child_reaction: string | null;
 }
 
 /**

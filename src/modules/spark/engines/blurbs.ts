@@ -18,6 +18,7 @@ export const ENGINE_BLURBS: Record<LearningEngine, string> = {
   devils_advocate: "Argumenta y resiste contraargumentos de Nova.",
   bridge_builder: "Une conceptos de distintas materias.",
   roleplay: "Aplica lo que sabes a una situación concreta.",
+  feynman: "Explica un tema difícil tan simple que un niño lo entienda.",
   test_alternativas:
     "Genera una prueba de opción múltiple con corrección automática.",
   test_desarrollo:

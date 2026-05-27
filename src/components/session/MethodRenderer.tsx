@@ -5,6 +5,7 @@ import { HuntErrorsExperience } from "./experiences/HuntErrorsExperience";
 import { DefendPostureExperience } from "./experiences/DefendPostureExperience";
 import { ConnectThemesExperience } from "./experiences/ConnectThemesExperience";
 import { RealCaseExperience } from "./experiences/RealCaseExperience";
+import { FeynmanExperience } from "./experiences/FeynmanExperience";
 import type {
   SparkLearningSession,
   SparkSessionTurn,
@@ -66,6 +67,14 @@ export function MethodRenderer({
     case "roleplay":
       return (
         <RealCaseExperience
+          session={session}
+          topics={topics}
+          initialTurns={initialTurns}
+        />
+      );
+    case "feynman":
+      return (
+        <FeynmanExperience
           session={session}
           topics={topics}
           initialTurns={initialTurns}

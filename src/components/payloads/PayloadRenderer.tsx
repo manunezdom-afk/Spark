@@ -28,6 +28,7 @@ export function PayloadRenderer({ payload }: { payload: TurnPayload }) {
     case "socratic_layer":
     case "bridge_proposal":
     case "roleplay_scene":
+    case "feynman":
       return null;
     default: {
       const exhaustive: never = payload;

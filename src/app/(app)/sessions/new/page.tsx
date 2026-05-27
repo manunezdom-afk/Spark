@@ -62,7 +62,8 @@ type MethodKey =
   | "debugger"
   | "devils_advocate"
   | "bridge_builder"
-  | "roleplay";
+  | "roleplay"
+  | "feynman";
 
 const ALL_METHOD_KEYS: MethodKey[] = [
   "socratic",
@@ -70,6 +71,7 @@ const ALL_METHOD_KEYS: MethodKey[] = [
   "devils_advocate",
   "bridge_builder",
   "roleplay",
+  "feynman",
 ];
 
 const ENGINE_LIMITS: Record<MethodKey, { min: number; max: number }> = {
@@ -78,6 +80,7 @@ const ENGINE_LIMITS: Record<MethodKey, { min: number; max: number }> = {
   roleplay: { min: 1, max: 3 },
   bridge_builder: { min: 2, max: 6 },
   socratic: { min: 1, max: 2 },
+  feynman: { min: 1, max: 2 },
 };
 
 function methodKeyToThemeEngine(key: MethodKey): LearningEngine {
@@ -90,6 +93,7 @@ const METHOD_TAGS: Record<MethodKey, string[]> = {
   devils_advocate: ENGINE_TAGS[methodKeyToThemeEngine("devils_advocate")],
   bridge_builder: ENGINE_TAGS[methodKeyToThemeEngine("bridge_builder")],
   roleplay: ENGINE_TAGS[methodKeyToThemeEngine("roleplay")],
+  feynman: ENGINE_TAGS[methodKeyToThemeEngine("feynman")],
 };
 
 function getMethodLabel(key: MethodKey): string {

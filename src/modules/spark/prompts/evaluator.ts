@@ -70,6 +70,10 @@ const EVAL_CRITERIA: Record<LearningEngine, string> = {
 2. Adaptación al personaje: ¿respondió al tono y constraints del escenario?
 3. Decisión: ¿tomó posiciones concretas en momentos de tensión?`,
 
+  feynman: `1. Simplicidad de lenguaje: ¿evitó completamente tecnicismos y jerga compleja?
+2. Uso de analogías: ¿creó metáforas y comparaciones cotidianas adecuadas para un niño?
+3. Comprensión del núcleo: ¿demostró entender la esencia del tema al lograr reducirlo a lo esencial?`,
+
   // Test engines use /api/tests/submit, not this evaluator
   test_alternativas: '',
   test_desarrollo: '',

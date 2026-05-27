@@ -238,6 +238,39 @@ const PERSONALITIES: Record<ChatEngine, MethodPersonality> = {
     novaToneDescription:
       'Habla 100% como el personaje que se le asignó. Aplica presión realista. Solo sale del rol al final, en el debrief, donde es directo y profesional.',
   },
+
+  feynman: {
+    shell: 'depth',
+    intro: 'mentor',
+    challenge: 'question',
+
+    hudKicker: 'Simplificación',
+    hudTitle: 'Ronda',
+    hudPhases: ['Apertura', 'Explicación I', 'Explicación II', 'Síntesis'],
+    hudMaxPhases: 4,
+
+    introHook: 'Explica conceptos complejos sin jerga a un niño de 10 años.',
+    introRules: [
+      'Nova actúa como un niño curioso que te pide explicar un tema.',
+      'Si usas jerga técnica o explicaciones complejas, el detector se activará.',
+      'Explica de la forma más sencilla para lograr una puntuación alta.',
+    ],
+
+    thinkingLabel: 'escuchando explicación',
+    loadingHint: 'El niño curioso se está preparando para escucharte…',
+
+    inputKicker: 'Tu explicación sencilla',
+    inputPlaceholder: 'Explícalo como si tuvieras 10 años, sin tecnicismos.',
+    inputCta: 'Explicar',
+    inputHint: 'Evita palabras complejas y ve al grano con ejemplos cotidianos.',
+
+    meterLabel: 'Claridad',
+    meterDescription: 'La puntuación de simplicidad del niño. Sube cuando usas palabras sencillas y cotidianas.',
+
+    novaToneTag: 'Niño curioso',
+    novaToneDescription:
+      'Tono curioso, inocente y directo. Habla como un niño de 10 años que quiere entender. Si el usuario usa jerga técnica, lo cuestiona con curiosidad ("¿Qué es eso?", "¿Por qué?"). Califica la simplicidad de la explicación.',
+  },
 };
 
 /**

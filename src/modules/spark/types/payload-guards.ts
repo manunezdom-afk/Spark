@@ -19,6 +19,7 @@ import type {
   ScorePayload,
   SocraticLayerPayload,
   TurnPayload,
+  FeynmanPayload,
 } from "./index";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -75,6 +76,16 @@ export function isRoleplayScene(p: unknown): p is RoleplayScenePayload {
   );
 }
 
+export function isFeynmanPayload(p: unknown): p is FeynmanPayload {
+  if (!isRecord(p) || p.type !== "feynman") return false;
+  return (
+    isNum(p.round) &&
+    isStr(p.child_question) &&
+    p.child_question.length > 0 &&
+    Array.isArray(p.jargon_detected)
+  );
+}
+
 export function isScorePayload(p: unknown): p is ScorePayload {
   if (!isRecord(p) || p.type !== "score") return false;
   return isNum(p.score) && isStr(p.feedback);
@@ -116,6 +127,8 @@ export function validatePayloadForEngine(
       return isBridgeProposal(payload) ? payload : null;
     case "roleplay":
       return isRoleplayScene(payload) ? payload : null;
+    case "feynman":
+      return isFeynmanPayload(payload) ? payload : null;
     default:
       return null;
   }

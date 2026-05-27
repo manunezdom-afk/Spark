@@ -162,6 +162,8 @@ const LOADING_COPY: Record<LearningEngine, string> = {
     "Mapeando los conceptos para encontrar conexiones que no son obvias.",
   roleplay:
     "Armando la escena del caso. En un momento entras al personaje.",
+  feynman:
+    "El niño curioso se está frotando las manos, preparándose para escucharte.",
   test_alternativas:
     "Generando preguntas para tu prueba con corrección automática.",
   test_desarrollo:
