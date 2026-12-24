@@ -1,10 +1,10 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
+import { openApp } from "@/lib/auth/session";
 import { cn } from "@/lib/utils/cn";
 import { errorMessage, sendJson } from "@/lib/utils/request";
 
@@ -18,7 +18,6 @@ const IDEAS = ["Medicina", "Derecho", "Ingeniería", "Psicología", "Economía",
 
 /** Dos preguntas y a entrenar. El resto del perfil se completa en Cuenta. */
 export function WelcomeForm({ name }: { name: string | null }) {
-  const router = useRouter();
   const id = useId();
   const [career, setCareer] = useState("");
   const [date, setDate] = useState(EMPTY_DATE);
@@ -32,8 +31,7 @@ export function WelcomeForm({ name }: { name: string | null }) {
         "/api/user-context",
         kind === "save" ? { career, active_projects: [date] } : {},
       );
-      router.replace("/dashboard");
-      router.refresh();
+      openApp();
     } catch (err) {
       toast.error(errorMessage(err));
       setBusy(null);

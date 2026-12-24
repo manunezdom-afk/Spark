@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { RefreshCw, WifiOff } from "lucide-react";
 
+import { isLimitMessage } from "@/lib/spark/limits";
+
+import { LimitReached } from "@/components/account/LimitReached";
 import { Button } from "@/components/ui/button";
 
 import { getEngineTheme } from "@/modules/spark/engines/themes";
@@ -23,6 +26,15 @@ export function SessionErrorShell({
   onRetry: () => void;
 }) {
   const theme = getEngineTheme(session.engine);
+  if (isLimitMessage(message)) {
+    return (
+      <SessionShell engine={session.engine} topics={topics}>
+        <div className="mx-auto w-full max-w-2xl px-4 py-12">
+          <LimitReached message={message} />
+        </div>
+      </SessionShell>
+    );
+  }
   return (
     <SessionShell engine={session.engine} topics={topics}>
       <div

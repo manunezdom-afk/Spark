@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 
 import { FAST_MODEL, friendlyAIError, getClaudeClient, readText } from "@/lib/ai/claude";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { limitMessage } from "@/lib/spark/limits";
 import {
-  getTopic,
-  getMasteryStates,
-  checkRateLimit,
+  getAiUsage,
   getErrorPatterns,
-  incrementRateLimit,
+  getMasteryStates,
+  getTopic,
+  spendAiUse,
 } from "@/lib/spark/queries";
+import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 
 import { clipMaterial } from "@/modules/spark/material";
@@ -67,13 +68,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "topicId requerido." }, { status: 400 });
   }
 
-  const rate = await checkRateLimit(db, user.id);
-  if (!rate.allowed) {
-    return NextResponse.json(
-      { error: "Llegaste al límite diario de IA." },
-      { status: 429 },
-    );
-  }
+  const usage = await getAiUsage(db, user);
+  if (!usage.left) return NextResponse.json({ error: limitMessage(usage) }, { status: 429 });
 
   const topic = await getTopic(db, body.topicId);
   if (!topic || topic.user_id !== user.id) {
@@ -115,7 +111,7 @@ export async function POST(req: Request) {
       messages: [{ role: "user", content: userMessage }],
     });
 
-    await incrementRateLimit(db, user.id);
+    await spendAiUse(db, user);
     const text = readText(response);
 
     return NextResponse.json({ answer: text, mode });

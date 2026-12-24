@@ -7,10 +7,11 @@ import {
   appendTurn,
   getTopicsByIds,
   getDaysToNearestDeadline,
-  checkRateLimit,
-  incrementRateLimit,
+  getAiUsage,
+  spendAiUse,
 } from '@/lib/spark/queries';
 import { buildKairosContext } from '@/lib/spark/kairos-bridge';
+import { limitMessage } from '@/lib/spark/limits';
 import { sanitizeQuestions } from '@/lib/spark/test-grading';
 import {
   buildAlternativasGenerationPrompt,
@@ -57,13 +58,8 @@ export async function POST(request: NextRequest) {
   }
   const count = Math.min(Math.max(1, Math.round(Number(body.question_count) || 10)), MAX_QUESTIONS);
 
-  const rate = await checkRateLimit(db, user.id);
-  if (!rate.allowed) {
-    return NextResponse.json(
-      { error: 'Llegaste al límite diario de IA. Mañana puedes seguir.' },
-      { status: 429 },
-    );
-  }
+  const usage = await getAiUsage(db, user);
+  if (!usage.left) return NextResponse.json({ error: limitMessage(usage) }, { status: 429 });
 
   const topics = await getTopicsByIds(db, topicIds);
   if (!topics.length) {
@@ -91,7 +87,7 @@ export async function POST(request: NextRequest) {
     if (!questions.length) {
       throw new UserFacingError('No pude armar una prueba con ese material. Intenta de nuevo.');
     }
-    await incrementRateLimit(db, user.id);
+    await spendAiUse(db, user);
 
     // Verdadero/falso comparte motor con alternativas: misma corrección,
     // distinta forma de mostrarse. La sesión se crea cuando ya hay preguntas,

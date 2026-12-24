@@ -8,8 +8,7 @@ import {
   getTopicsByIds,
   getMasteryStates,
   getErrorPatterns,
-  checkRateLimit,
-  incrementRateLimit,
+  spendAiUse,
 } from "@/lib/spark/queries";
 import { saveLearningOutcome } from "@/lib/spark/outcome";
 import { emptyUserContext } from "@/lib/spark/user-context";
@@ -36,15 +35,7 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
     return NextResponse.json({ error: "La sesión ya finalizó" }, { status: 409 });
   }
 
-  // Se revisa el cupo antes y se descuenta solo si la evaluación salió bien.
-  const rate = await checkRateLimit(db, user.id);
-  if (!rate.allowed) {
-    return NextResponse.json(
-      { error: "Llegaste al límite diario de IA. Tu sesión queda guardada: termínala mañana." },
-      { status: 429 },
-    );
-  }
-
+  // Terminar no mira el cupo: quien ya respondió siempre puede ver su nota.
   const [turns, userCtx, topics, mastery, errors] = await Promise.all([
     getSessionTurns(db, sessionId),
     getUserContext(db, user.id),
@@ -86,7 +77,7 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
     console.error("[complete] falló la evaluación", { sessionId, err });
     return NextResponse.json({ error: friendlyAIError(err) }, { status: 502 });
   }
-  await incrementRateLimit(db, user.id);
+  await spendAiUse(db, user);
 
   try {
     const saved = await saveLearningOutcome(db, user.id, {

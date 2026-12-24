@@ -7,7 +7,7 @@ import {
   getSessionTurns,
   getMasteryStates,
   getTopicsByIds,
-  incrementRateLimit,
+  spendAiUse,
 } from '@/lib/spark/queries';
 import { saveLearningOutcome } from '@/lib/spark/outcome';
 import {
@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
   } else {
     try {
       ({ results, feedback } = await gradeWithAI(questions, answers));
-      await incrementRateLimit(db, user.id);
+      await spendAiUse(db, user);
     } catch (err) {
       console.error('[tests/submit] falló la corrección', { sessionId: session.id, err });
       return NextResponse.json({ error: friendlyAIError(err) }, { status: 502 });

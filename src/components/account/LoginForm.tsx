@@ -2,13 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { toast } from "sonner";
 
 import { authErrorMessage, isUnknownAccount } from "@/lib/auth/messages";
-import { sendCode, signInAsGuest, signInWithGoogle, verifyCode } from "@/lib/auth/session";
-import { errorMessage, postJson } from "@/lib/utils/request";
+import { openApp, sendCode, signInAsGuest, signInWithGoogle, verifyCode } from "@/lib/auth/session";
+import { postJson } from "@/lib/utils/request";
 
 import { BrandOrb } from "@/components/brand/BrandOrb";
 import { Button } from "@/components/ui/button";
@@ -29,7 +27,6 @@ export function LoginForm({
   /** Vuelve de un intento con Google o con un enlace que no funcionó. */
   failed: boolean;
 }) {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -46,11 +43,6 @@ export function LoginForm({
     const id = setTimeout(() => setWait(wait - 1), 1000);
     return () => clearTimeout(id);
   }, [wait]);
-
-  const enter = () => {
-    router.replace("/dashboard");
-    router.refresh();
-  };
 
   const requestCode = async (create: boolean) => {
     const address = email.trim().toLowerCase();
@@ -85,12 +77,9 @@ export function LoginForm({
       verifying.current = false;
       return;
     }
-    if (guest) {
-      await postJson<{ moved: boolean }>("/api/account/claim", {})
-        .then(({ moved }) => moved && toast.success("Tu progreso ya está en tu cuenta."))
-        .catch((err) => toast.error(errorMessage(err)));
-    }
-    enter();
+    // Cómo salió lo cuenta `ClaimNotice` al abrir la app.
+    if (guest) await postJson("/api/account/claim", {}).catch(() => undefined);
+    openApp();
   };
 
   const withGoogle = async () => {
@@ -109,7 +98,7 @@ export function LoginForm({
     setError(null);
     try {
       await signInAsGuest();
-      enter();
+      openApp();
     } catch (err) {
       setError(authErrorMessage(err));
       setBusy(null);

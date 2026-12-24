@@ -11,10 +11,10 @@ import {
   getTopicsByIds,
   getMasteryStates,
   getErrorPatterns,
-  checkRateLimit,
-  incrementRateLimit,
+  getAiUsage,
+  spendAiUse,
 } from "@/lib/spark/queries";
-import { DAILY_AI_LIMIT, LOW_AI_USES } from "@/lib/spark/limits";
+import { limitMessage, lowUsageWarning } from "@/lib/spark/limits";
 import { emptyUserContext } from "@/lib/spark/user-context";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 import { sseStream, extractJsonPayload, stripJsonBlock } from "@/lib/streaming/sse";
@@ -62,15 +62,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     return NextResponse.json({ error: "La sesión ya finalizó" }, { status: 409 });
   }
 
-  // Se revisa el límite antes y se descuenta solo cuando la IA empezó a
-  // responder: un fallo nunca gasta el cupo del usuario.
-  const rate = await checkRateLimit(db, user.id);
-  if (!rate.allowed) {
-    return NextResponse.json(
-      { error: "Llegaste al límite diario de IA. Mañana puedes seguir." },
-      { status: 429 }
-    );
-  }
+  const usage = await getAiUsage(db, user);
+  if (!usage.left) return NextResponse.json({ error: limitMessage(usage) }, { status: 429 });
 
   const [priorTurns, userCtx, topics, mastery, errors] = await Promise.all([
     getSessionTurns(db, sessionId),
@@ -189,20 +182,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
         if (!quotaCharged) {
           quotaCharged = true;
-          const { current } = await incrementRateLimit(db, user.id);
-          // Se avisa una vez al acercarse y otra en la última, no en cada turno.
-          const left = DAILY_AI_LIMIT - current;
-          if (left === LOW_AI_USES || left === 1) {
-            push({
-              event: "warning",
-              data: {
-                message:
-                  left === 1
-                    ? "Te queda una respuesta de Nova por hoy. Termina la sesión para ver tu nota."
-                    : `Te quedan ${left} respuestas de Nova por hoy.`,
-              },
-            });
-          }
+          const warning = lowUsageWarning(await spendAiUse(db, user));
+          if (warning) push({ event: "warning", data: { message: warning } });
         }
         accumulated += event.delta.text;
         push({ event: "text-delta", data: { chunk: event.delta.text } });

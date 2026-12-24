@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { checkRateLimit } from "@/lib/spark/queries";
+import { getAiUsage } from "@/lib/spark/queries";
 import { getTopicOptions, requestedTopics } from "@/lib/spark/topic-options";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -26,7 +26,7 @@ export default async function NewTestPage({ searchParams }: PageProps) {
 
   const [options, usage] = await Promise.all([
     getTopicOptions(db, user.id),
-    checkRateLimit(db, user.id),
+    getAiUsage(db, user),
   ]);
   const requested = requestedTopics(
     (await searchParams).topic,
@@ -40,7 +40,7 @@ export default async function NewTestPage({ searchParams }: PageProps) {
         title="Nueva prueba"
         description="Nova escribe las preguntas y te corrige. Es la forma más honesta de saber cuánto sabes."
       />
-      <UsageNotice used={usage.current} className="mb-6" />
+      <UsageNotice usage={usage} className="mb-6" />
       <TestSetup
         options={options}
         initialTopics={requested.length ? requested : options.slice(0, 1).map((o) => o.topic.id)}

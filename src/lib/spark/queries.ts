@@ -12,7 +12,7 @@ import type {
 } from '@/modules/spark/types';
 
 import type { ErrorMatcher } from '@/lib/spark/error-matching';
-import { DAILY_AI_LIMIT } from '@/lib/spark/limits';
+import { aiUsage, type AiUsage } from '@/lib/spark/limits';
 import { nearestDeadline, nextOwnDeadline, type Deadline } from '@/lib/spark/user-context';
 import { daysUntil } from '@/lib/time/days';
 
@@ -718,42 +718,33 @@ export async function getTurnTimes(
 
 // ── Rate limit ───────────────────────────────────────────────
 
-// Read-only check. Use before kicking off an AI call so a failed call
-// doesn't burn the user's daily quota. Pair with `incrementRateLimit`
-// after the call confirms success (first token received).
-export async function checkRateLimit(
-  db: Client,
-  userId: string,
-): Promise<{ allowed: boolean; current: number }> {
-  const today = new Date().toISOString().slice(0, 10);
-  const { data: existing } = await db
+type Person = { id: string; is_anonymous?: boolean };
+
+async function usedToday(db: Client, userId: string): Promise<number> {
+  const { data } = await db
     .from('spark_rate_limits')
     .select('count')
     .eq('user_id', userId)
-    .eq('day', today)
+    .eq('day', new Date().toISOString().slice(0, 10))
     .maybeSingle();
-  const current = (existing as { count: number } | null)?.count ?? 0;
-  return { allowed: current < DAILY_AI_LIMIT, current };
+  return (data as { count: number } | null)?.count ?? 0;
 }
 
-export async function incrementRateLimit(
-  db: Client,
-  userId: string,
-): Promise<{ current: number }> {
-  const today = new Date().toISOString().slice(0, 10);
-  const { data: existing } = await db
-    .from('spark_rate_limits')
-    .select('count')
-    .eq('user_id', userId)
-    .eq('day', today)
-    .maybeSingle();
-  const current = (existing as { count: number } | null)?.count ?? 0;
-  const next = current + 1;
+/**
+ * Cuánto le queda hoy. Se mira antes de llamar a la IA y se descuenta con
+ * `spendAiUse` solo cuando respondió: un fallo nunca gasta el cupo.
+ */
+export async function getAiUsage(db: Client, user: Person): Promise<AiUsage> {
+  return aiUsage(await usedToday(db, user.id), user.is_anonymous === true);
+}
+
+export async function spendAiUse(db: Client, user: Person): Promise<AiUsage> {
+  const count = (await usedToday(db, user.id)) + 1;
   await db
     .from('spark_rate_limits')
     .upsert(
-      { user_id: userId, day: today, count: next },
-      { onConflict: 'user_id,day' },
+      { user_id: user.id, day: new Date().toISOString().slice(0, 10), count },
+      { onConflict: 'user_id,day' }
     );
-  return { current: next };
+  return aiUsage(count, user.is_anonymous === true);
 }

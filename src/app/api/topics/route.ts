@@ -2,11 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { firstWords, nameTopic } from "@/lib/ai/name-topic";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
-  checkRateLimit,
   createTopic,
+  getAiUsage,
   getTopicBySubject,
   getTopics,
-  incrementRateLimit,
+  spendAiUse,
   updateTopic,
 } from "@/lib/spark/queries";
 import { clearDemoData } from "@/lib/spark/seed-demo";
@@ -52,12 +52,12 @@ export async function POST(request: NextRequest) {
 
   try {
     if (!title && notes) {
-      const { allowed } = await checkRateLimit(db, user.id);
-      if (allowed) {
+      const { left } = await getAiUsage(db, user);
+      if (left) {
         const named = await nameTopic(notes);
         title = named.title;
         category = category ?? named.category;
-        await incrementRateLimit(db, user.id);
+        await spendAiUse(db, user);
       } else {
         title = firstWords(notes);
       }

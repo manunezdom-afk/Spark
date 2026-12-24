@@ -3,8 +3,9 @@ import { NextResponse } from "next/server";
 import { FAST_MODEL, friendlyAIError, getClaudeClient, readText } from "@/lib/ai/claude";
 import { NOVA_HELP_SYSTEM } from "@/lib/nova/system-prompts";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
+import { limitMessage } from "@/lib/spark/limits";
 import {
-  checkRateLimit,
+  getAiUsage,
   getAllMastery,
   getDueFlashcardsCount,
   getErrorPatterns,
@@ -12,7 +13,7 @@ import {
   getSessions,
   getTopics,
   getUserContext,
-  incrementRateLimit,
+  spendAiUse,
 } from "@/lib/spark/queries";
 import { rankTopics } from "@/lib/spark/study-plan";
 import { topicNeed } from "@/lib/spark/topic-status";
@@ -54,13 +55,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Escribe una pregunta." }, { status: 400 });
   }
 
-  const rate = await checkRateLimit(db, user.id);
-  if (!rate.allowed) {
-    return NextResponse.json(
-      { error: "Llegaste al límite diario de IA. Mañana puedes seguir." },
-      { status: 429 },
-    );
-  }
+  const usage = await getAiUsage(db, user);
+  if (!usage.left) return NextResponse.json({ error: limitMessage(usage) }, { status: 429 });
 
   const context = await describeSituation(db, user.id, body.topicId).catch((err: unknown) => {
     console.error("[nova/ask] no se pudo reunir el contexto", err);
@@ -81,7 +77,7 @@ export async function POST(req: Request) {
       system: `${NOVA_HELP_SYSTEM}\n\n# ESTA PERSONA\n${context}${body.label ? `\n- Está mirando: ${body.label.slice(0, 80)}` : ""}`,
       messages: [...history, { role: "user", content: question }],
     });
-    await incrementRateLimit(db, user.id);
+    await spendAiUse(db, user);
 
     const answer = readText(message);
     if (!answer) throw new Error("respuesta vacía");

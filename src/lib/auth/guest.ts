@@ -7,6 +7,17 @@ export const GUEST_COOKIE = "spark_guest";
 
 const ONE_HOUR = 60 * 60;
 
+/** Cómo salió el traspaso. El servidor la deja y `ClaimNotice` la muestra y la borra. */
+export const CLAIM_COOKIE = "spark_claim";
+
+export const claimCookie = (value: "moved" | "failed") => ({
+  name: CLAIM_COOKIE,
+  value,
+  path: "/",
+  maxAge: 10 * 60,
+  sameSite: "lax" as const,
+});
+
 export function guestCookie(accessToken: string): string {
   const secure = window.location.protocol === "https:" ? "; secure" : "";
   return `${GUEST_COOKIE}=${accessToken}; path=/; max-age=${ONE_HOUR}; samesite=lax${secure}`;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { isLimitMessage } from "@/lib/spark/limits";
 import { postSSE } from "@/lib/streaming/client";
 
 import { isHintRequest } from "@/modules/spark/conversation";
@@ -79,8 +80,10 @@ export function useSessionEngine({
         setStatus("error");
       } else {
         // No llegó a guardarse: la pregunta sigue abierta y el usuario
-        // conserva su texto para volver a enviarlo.
-        toast.error(message);
+        // conserva su texto para volver a enviarlo. El límite del día se
+        // queda en pantalla: insistir no sirve y hay que decir qué hacer.
+        if (isLimitMessage(message)) setErrorMessage(message);
+        else toast.error(message);
         setStatus("idle");
       }
       return saved;

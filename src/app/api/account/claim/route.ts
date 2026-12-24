@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
-import { GUEST_COOKIE } from "@/lib/auth/guest";
+import { claimCookie, GUEST_COOKIE } from "@/lib/auth/guest";
 import { claimGuestProgress } from "@/lib/spark/claim-guest";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -22,12 +22,11 @@ export async function POST() {
   try {
     const moved = await claimGuestProgress(token, user.id);
     cookieStore.delete(GUEST_COOKIE);
+    if (moved) cookieStore.set(claimCookie("moved"));
     return NextResponse.json({ moved });
   } catch (err) {
     console.error("[account/claim] no se pudo traer el progreso de invitado", err);
-    return NextResponse.json(
-      { error: "Entraste, pero no pude traer lo que hiciste como invitado." },
-      { status: 500 },
-    );
+    cookieStore.set(claimCookie("failed"));
+    return NextResponse.json({ moved: false }, { status: 500 });
   }
 }

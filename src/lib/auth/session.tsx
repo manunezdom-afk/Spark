@@ -42,6 +42,14 @@ export function useSparkAuth(): AuthContextValue {
   return ctx;
 }
 
+/**
+ * Abre Spark con una carga completa. Al cambiar de persona, las páginas que el
+ * navegador guardaba en memoria son de la anterior.
+ */
+export function openApp(): void {
+  window.location.replace("/dashboard");
+}
+
 /** Vuelve a Spark y no al sitio principal de Supabase, que puede ser Focus. */
 const callbackUrl = () => `${window.location.origin}/auth/callback?next=/dashboard`;
 

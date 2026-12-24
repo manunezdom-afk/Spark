@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-import { GUEST_COOKIE } from "@/lib/auth/guest";
+import { claimCookie, GUEST_COOKIE } from "@/lib/auth/guest";
 import { safePath } from "@/lib/auth/safe-path";
 import { claimGuestProgress } from "@/lib/spark/claim-guest";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
@@ -19,9 +19,11 @@ export async function GET(request: NextRequest) {
   const guestToken = request.cookies.get(GUEST_COOKIE)?.value;
   if (guestToken) {
     try {
-      await claimGuestProgress(guestToken, data.user.id);
+      const moved = await claimGuestProgress(guestToken, data.user.id);
+      if (moved) response.cookies.set(claimCookie("moved"));
     } catch (err) {
       console.error("[auth/callback] no se pudo traer el progreso de invitado", err);
+      response.cookies.set(claimCookie("failed"));
     }
     response.cookies.delete(GUEST_COOKIE);
   }

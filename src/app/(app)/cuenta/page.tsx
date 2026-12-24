@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CalendarDays, LogOut } from "lucide-react";
 
-import { checkRateLimit, getUserContext } from "@/lib/spark/queries";
+import { getAiUsage, getUserContext } from "@/lib/spark/queries";
 import { profileDraft, upcomingDates } from "@/lib/spark/user-context";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { daysUntil } from "@/lib/time/days";
@@ -31,7 +31,7 @@ export default async function AccountPage() {
 
   const [profile, usage, timeZone] = await Promise.all([
     getUserContext(db, user.id),
-    checkRateLimit(db, user.id),
+    getAiUsage(db, user),
     getUserTimeZone(),
   ]);
   const now = new Date();
@@ -92,7 +92,7 @@ export default async function AccountPage() {
         </SetupSection>
 
         <SetupSection title="Uso de hoy">
-          <UsageMeter used={usage.current} />
+          <UsageMeter usage={usage} />
         </SetupSection>
 
         <SetupSection title="Cómo funciona Spark">

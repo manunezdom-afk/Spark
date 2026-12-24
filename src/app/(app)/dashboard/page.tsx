@@ -3,7 +3,7 @@ import { CalendarDays } from "lucide-react";
 
 import { firstName } from "@/lib/auth/first-name";
 import {
-  checkRateLimit,
+  getAiUsage,
   getAllMastery,
   getDueFlashcardsCount,
   getErrorPatterns,
@@ -55,7 +55,7 @@ export default async function TodayPage() {
       getNextDeadline(db, user.id, timeZone),
       getUserContext(db, user.id),
       getStudyRhythm(db, user.id, timeZone, now),
-      checkRateLimit(db, user.id),
+      getAiUsage(db, user),
     ]);
 
   const [next, ...later] = buildStudyPlan(
@@ -104,7 +104,7 @@ export default async function TodayPage() {
         </DatesButton>
       </header>
 
-      <UsageNotice used={usage.current} />
+      <UsageNotice usage={usage} />
 
       {next ? (
         <>

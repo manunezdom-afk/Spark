@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 
-import { signInAsGuest } from "@/lib/auth/session";
+import { openApp, signInAsGuest } from "@/lib/auth/session";
 
 import { Button, type ButtonProps } from "@/components/ui/button";
 
@@ -17,8 +17,7 @@ export function StartNowButton({ children, ...props }: ButtonProps & { children:
     setBusy(true);
     try {
       await signInAsGuest();
-      router.push("/dashboard");
-      router.refresh();
+      openApp();
     } catch {
       router.push("/login");
     }
