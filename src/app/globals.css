@@ -62,6 +62,8 @@
     font-feature-settings: "ss01", "cv11";
     text-rendering: optimizeLegibility;
     letter-spacing: -0.011em;
+    /* Un tema puede llamarse como un enlace: que se parta, no que se salga. */
+    overflow-wrap: anywhere;
   }
   input, textarea, button, select { font-family: inherit; }
   ::selection { background-color: rgba(255, 138, 76, 0.22); }

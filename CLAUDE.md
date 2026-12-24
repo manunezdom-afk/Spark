@@ -22,24 +22,26 @@ Spark es la app de aprendizaje activo del ecosistema FOCUS OS. Vive junto a Focu
 - **Modelos:**
   - Sesiones (chat + complete): `claude-sonnet-4-6`
   - Extractor de topics + evaluator: `claude-sonnet-4-6` o `claude-haiku-4-5-20251001` (según costo)
-- **JSON payloads:** el modelo emite ` ```json …``` ` al final de cada turn assistant. `extractJsonPayload` (en `lib/streaming/sse.ts`) lo parsea server-side. Si retorna null → emit `event: warning`, persistir turn sin payload, no romper la conversación.
-- **Rate limit:** `spark_rate_limits (user_id, day, count)` con upsert+increment. Verificar antes de cada llamada al modelo.
+- **JSON payloads:** el modelo emite ` ```json …``` ` al final de cada turn assistant. `extractJsonPayload` (en `lib/streaming/sse.ts`) lo parsea server-side y `payload-guards.ts` lo valida. Si falta o llega roto, se pide ese bloque una vez más; si tampoco llega, se guarda el turn sin payload y la conversación sigue.
+- **La sesión la manda el servidor.** Cada mensaje dice cuántos turns conoce la pantalla (`known`). `planMessage` (en `modules/spark/conversation.ts`) decide si se guarda, si solo falta la respuesta o si la pantalla iba atrasada (volver atrás, conexión cortada, otro dispositivo). Nunca guardar como respuesta algo que el usuario no escribió.
+- **Límite diario:** `spark_rate_limits (user_id, day, count)`. 100 respuestas al día, 30 sin cuenta (`lib/spark/limits.ts`). `getAiUsage` antes de llamar al modelo y `spendAiUse` cuando responde. Terminar una sesión no mira el cupo.
+- **Lecturas a Supabase:** con `rows()` / `row()` de `lib/supabase/read.ts`. Un fallo de lectura no es «no hay nada»: tiene que llegar a la pantalla de error.
+- **Navegación:** no acompañar `router.push` con `router.refresh`: la pantalla nueva esperaría a las dos. `FreshOnBack` pone al día las listas al volver atrás y `NavigationNudge` evita un fallo del React que trae Next 15 (al subir a Next 16 se puede quitar). Si cambia quién está conectado, usar `openApp()`.
 - **SM-2:** el algoritmo está en `modules/spark/scheduler/sm2.ts`. Nunca modificarlo sin tests pasando.
 
 ## Flujo de session.complete
 
 1. Cargar todos los turns de la sesión
-2. Llamar al modelo con `evaluator.ts` → ScorePayload JSON
-3. Para cada `topic_id` en `session.topic_ids`:
+2. Llamar al modelo con `prompts/evaluator.ts` → nota, errores, errores superados y tarjetas
+3. `saveLearningOutcome` (en `lib/spark/outcome.ts`, también lo usan las pruebas) cierra la sesión y para cada tema:
    - `quality = scoreToQuality(score)`
    - `sm2(state, quality)` → calcular `ease_factor`, `interval_days`, `next_review_at`
-   - Upsert `spark_mastery_states` actualizando `mastery_score` (weighted average), `total_sessions++`
-4. Si en algún turn hubo `FlashcardPayload` → insertar cards en `spark_flashcards` con `next_review_at = now`
-5. Update session: `status='completed'`, `score`, `feedback`, `ended_at`
+   - Upsert `spark_mastery_states`: `mastery_score` es el promedio de sus sesiones, `total_sessions++`
+4. Registra los errores (sin repetir los parecidos), marca los superados y agrega las tarjetas a `spark_flashcards`
 
 ## Lo que NO incluye el MVP
 
-- Push real / cron de daily-reviews → reemplazado por banner en `/dashboard`
+- Push real / cron de daily-reviews → lo reemplaza el plan del día en `/dashboard`
 - Command palette ⌘K
 - Push activo Kairos → Spark (hoy es pull-only desde el snapshot; Kairos no notifica cuando hay topics nuevos)
 - Force-directed graph para Bridge Builder (lista jerárquica en su lugar)

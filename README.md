@@ -1,17 +1,16 @@
 # Spark — Entrenador cognitivo
 
-Spark es el motor de aprendizaje activo de FOCUS OS. No memorizas: entrenas. Cinco engines (Socrático, Debugger, Abogado del Diablo, Bridge Builder, Roleplay) te obligan a pensar y construir memoria duradera, con repetición espaciada (SM-2) y mastery tracking.
+Spark es el motor de aprendizaje activo de FOCUS OS. No memorizas: entrenas. Seis métodos te obligan a pensar y construir memoria duradera: Preguntas guiadas, Cazar errores, Defender postura, Conectar temas, Caso real y Método Feynman. Al terminar hay nota, errores para corregir y tarjetas que vuelven justo antes de que las olvides.
 
 > Es una de las tres apps del ecosistema. Vive junto a Focus (calendario+IA) y Kairos (notas académicas).
 
 ## Stack
 
-- **Next.js 15** App Router + **React 18** + **TypeScript** strict
+- **Next.js 15** App Router + **React** + **TypeScript** strict
 - **Tailwind 3** + **shadcn/ui** (Radix primitives) + **Lucide icons**
-- **Zustand** (estado de sesión activa)
 - **Supabase** (Auth + Postgres + RLS, mismo proyecto que Focus/Kairos)
-- **Anthropic SDK** — Claude Sonnet 4.6 (sesiones) + Claude Haiku 4.5 (extracción de topics)
-- **next-pwa** + Web Push (post-MVP) + Vitest
+- **Anthropic SDK** — Claude Sonnet 4.6 (sesiones, pruebas, evaluación) + Claude Haiku 4.5 (tareas rápidas). Los modelos se eligen en `src/lib/ai/claude.ts`
+- **next-pwa** + Vitest
 
 ## Setup
 
@@ -21,71 +20,68 @@ npm install
 npm run dev                              # http://localhost:3000
 ```
 
-Migrar el schema (en Supabase SQL Editor o vía CLI):
-
-```sql
--- 1. supabase/migrations/20260428000001_spark_schema.sql
--- 2. supabase/migrations/20260429000001_spark_rate_limits.sql
-```
+Las tablas se crean con las migraciones de `supabase/migrations`, en orden de nombre (Supabase SQL Editor o CLI). Una migración nueva se aplica **antes** de publicar el código que la necesita.
 
 ## Estructura
 
 ```
 src/
   app/
-    (app)/             # rutas autenticadas (Sidebar + MobileNav)
-      dashboard/       # Hoy: due reviews, sesiones abiertas, recomendados
-      topics/          # CRUD + detail con mastery + iniciar sesión
-      sessions/        # new (form) + [id] (chat con Spark)
-      flashcards/      # review queue SM-2
-      mastery/         # progreso por tema
-      errors/          # patrones recurrentes
-      cuenta/          # perfil + instalación PWA
+    page.tsx           # portada: se juega una ronda antes de entrar
+    login/             # código de 6 dígitos, Google o entrar sin cuenta
+    onboarding/        # primer entrenamiento
+    auth/callback/     # vuelta de Google
+    (app)/             # la app: Sidebar (escritorio) + MobileNav (teléfono)
+      dashboard/       # Hoy: el próximo paso, lo pendiente y la semana
+      topics/          # temas, su dominio y sus apuntes
+      sessions/        # historial, new (elegir método), [id], [id]/summary
+      tests/           # new, [sessionId], [sessionId]/results
+      flashcards/      # repaso del día
+      mastery/         # progreso
+      errors/          # errores que se repiten
+      cuenta/          # perfil, fechas, límite del día, instalar
     api/
       sessions/        # crear, listar, /:id/message (SSE), /:id/complete
-      topics/          # CRUD + extract (Claude Haiku)
-      flashcards/      # listar due, /:id/review (SM-2 update)
-      user-context/    # GET/PUT contexto persistente del usuario
-    login/             # OTP de 6 dígitos
-    onboarding/        # captura career, projects, goals
-    auth/callback/     # exchange OAuth code
+      tests/           # generate, submit
+      topics/          # crear, editar, borrar, ejemplo
+      flashcards/      # /:id repaso
+      nova/            # preguntar, resumir, tarjetas desde apuntes
+      bridge/kairos/   # traer materias y apuntes de Kairos
+      account/claim/   # pasar lo del invitado a su cuenta
 
-  components/
-    payloads/          # 5 renderers tipados (Flashcard, Quiz, Debugger, Graph, Score)
-    session/           # Shell, Timeline, ChallengeCard, UserResponseInput
-    topics/            # TopicCard, NewTopicDialog (manual + extraer)
-    mastery/           # MasteryBar, FlashcardReview
-    layout/            # Sidebar (desktop) + MobileNav (móvil)
-    ui/                # Button, Card, Input, Dialog, Badge…
+  components/          # por área: training, session, setup, results, topics…
+    session/experiences/  # una pantalla por método
+    ui/                   # Button, Dialog, Input, Textarea…
 
-  modules/spark/        # IP del proyecto (no tocar a la ligera)
-    types/              # discriminated unions de payloads + dominio
-    prompts/            # master-system + evaluator
-    scheduler/sm2.ts    # SuperMemo 2 + scoreToQuality + recommendEngines
-    engines/            # validador + labels + descriptions
+  modules/spark/       # IP del proyecto (no tocar a la ligera)
+    engines/           # catálogo, colores y personajes de los métodos
+    prompts/           # instrucciones del entrenador y del evaluador
+    conversation.ts    # qué se guarda y qué se le manda a la IA
+    progress.ts        # en qué paso va cada método
+    scheduler/sm2.ts   # SuperMemo 2
+    types/             # payloads + dominio, con sus validadores
 
   lib/
-    spark/queries.ts    # todas las queries Supabase
-    streaming/sse.ts    # helpers SSE + extractJsonPayload
-    streaming/client.ts # consumer de SSE en el browser
-    auth/session.tsx    # AuthProvider + useSparkAuth + sendOtp/verifyOtp
-    supabase/           # server (SSR) + client (browser)
-    stores/session.ts   # Zustand para sesión activa
+    spark/             # consultas, plan del día, límites, resultados, Kairos
+    streaming/         # SSE: servidor (sse.ts) y navegador (client.ts)
+    auth/              # sesión, invitados, mensajes
+    supabase/          # server (SSR), client (browser) y read (lecturas seguras)
 ```
 
 ## Flujo principal
 
-1. `/login` → email → OTP de 6 dígitos → middleware redirige a `/onboarding` (primera vez) o `/dashboard`
-2. `/topics` → "Nuevo tema" → pegar texto → Claude Haiku extrae conceptos → seleccionar → guardar
-3. `/topics/[id]` → click un engine → `/sessions/new?engine=X&topic=Y` → "Comenzar" → `/sessions/[id]`
-4. La sesión se abre con el primer "challenge" del coach (streaming SSE token a token). Respondes, Spark contesta, alterna texto + payloads tipados (flashcards, quiz, debugger interactivo…)
-5. "Finalizar" → evaluator de Claude produce `ScorePayload` JSON → SM-2 actualiza `mastery_states` → flashcards generadas se persisten
-6. `/flashcards/review` → queue diaria con quality 0–5 → SM-2 reprograma `next_review_at`
+1. Portada → «Empezar ahora» (sin cuenta) o `/login` → `/onboarding` propone el primer entrenamiento.
+2. `/dashboard` (Hoy) calcula el próximo paso: repasar, corregir un error, entrenar lo más débil o un simulacro si hay una prueba cerca. Las fechas salen de Focus y de `/cuenta`.
+3. `/sessions/[id]` → cada método tiene su pantalla y sus pasos. Nova responde en streaming y el avance queda guardado: se puede salir y volver.
+4. Al terminar, el evaluador pone nota, registra errores y crea tarjetas; SM-2 agenda el próximo repaso.
+5. `/flashcards/review` → repaso del día.
+
+Quien entra sin cuenta conserva todo al crearla (`lib/spark/claim-guest.ts`).
 
 ## Tests
 
 ```bash
-npm run test       # Vitest: SM-2, engines validator, SSE/JSON extractor
+npm run test       # Vitest
 npm run lint       # ESLint flat config
 npx tsc --noEmit   # type-check
 npm run build      # build de producción
@@ -93,16 +89,14 @@ npm run build      # build de producción
 
 ## Decisiones de diseño
 
-- **No es chatbot.** Spark coachea: turns assistant son `ChallengeCard` con borde naranja (`#C97B3F`), turns user son bubbles minimal alineadas a la derecha.
-- **Streaming SSE** con dos tipos de eventos (`text-delta`, `payload`, `warning`, `done`). El payload se parsea server-side al final del stream y se manda como evento separado, así el cliente no parsea JSON parcial.
-- **Rate limit:** tabla `spark_rate_limits` (user_id, day, count) con upsert+increment. 100 messages/día/user por defecto.
-- **No push real en MVP.** En lugar de notificaciones, banner "Tienes X reviews pendientes" en `/dashboard`.
-- **Topics ingestion:** manual + "extraer de texto pegado" con Claude Haiku. El bridge real con Kairos llegará cuando Kairos exponga blocks tipados.
+- **No es chatbot.** Nova pregunta en una tarjeta (`ChallengeCard`) y se responde en un solo campo.
+- **Streaming SSE** con eventos (`user-turn`, `turns`, `text-delta`, `payload`, `warning`, `done`, `error`). El payload se parsea server-side al final del stream y se manda como evento separado, así el cliente no parsea JSON parcial.
+- **Límite diario:** 100 respuestas de Nova por persona, 30 sin cuenta (`spark_rate_limits`).
+- **Sin push en el MVP.** En su lugar, Hoy dice qué toca.
 
 ## Roadmap post-MVP
 
-- Bridge Kairos: importar topics desde notas académicas
-- Web Push real + cron diario para SM-2 due
+- Web Push real + cron diario para los repasos
 - Command palette ⌘K
-- Knowledge graph force-directed (Bridge Builder)
-- Mobile app (Capacitor) si gana tracción
+- Mapa de conexiones interactivo (Conectar temas)
+- App de teléfono (Capacitor) si gana tracción
