@@ -20,7 +20,7 @@ npm install
 npm run dev                              # http://localhost:3000
 ```
 
-Las tablas se crean con las migraciones de `supabase/migrations`, en orden de nombre (Supabase SQL Editor o CLI). Una migración nueva se aplica **antes** de publicar el código que la necesita. Método Feynman es la excepción: sin la suya (`20261224000001`), la sesión empieza con Preguntas guiadas y lo avisa.
+Las tablas se crean con las migraciones de `supabase/migrations`, en orden de nombre (Supabase SQL Editor o CLI). Una migración nueva se aplica **antes** de publicar el código que la necesita. Método Feynman es la excepción: sin la suya (`20261224000001`) funciona igual, y sus sesiones se guardan con una marca (ver `createSession`).
 
 ## Estructura
 

@@ -1,7 +1,6 @@
-// Nombres, descripciones y límites de cada método. Vive aparte de `index.ts`
-// para que las pantallas no carguen en el navegador las instrucciones de Nova.
+// Nombres, descripciones y límites de cada método.
 
-import type { LearningEngine } from '../types';
+import type { CreateSessionRequest, LearningEngine } from '../types';
 
 /** Los métodos de conversación, en el orden en que se ofrecen. Las pruebas van aparte. */
 export const METHOD_ENGINES = [
@@ -58,3 +57,16 @@ export const ENGINE_DESCRIPTIONS: Record<LearningEngine, string> = {
   test_alternativas:  'Preguntas de opción múltiple con corrección al instante.',
   test_desarrollo:    'Preguntas abiertas que Nova corrige según las ideas clave.',
 };
+
+/** Por qué no se puede empezar esta sesión, dicho para la persona; null si está bien. */
+export function sessionProblem({ engine, topic_ids, persona }: CreateSessionRequest): string | null {
+  if (!METHOD_ENGINES.some((method) => method === engine)) return 'Elige un método para entrenar.';
+  const { min, max } = ENGINE_TOPIC_LIMITS[engine];
+  const label = ENGINE_LABELS[engine];
+  const count = new Set(topic_ids).size;
+  if (!count) return 'Elige un tema para entrenar.';
+  if (count < min) return `${label} necesita al menos ${min} temas.`;
+  if (count > max) return `${label} admite como máximo ${max} ${max === 1 ? 'tema' : 'temas'}.`;
+  if (engine === 'roleplay' && !persona?.trim()) return 'Caso real necesita un personaje.';
+  return null;
+}

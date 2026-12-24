@@ -247,11 +247,16 @@ function isMissingColumnError(err: { message?: string; code?: string } | null): 
   return /could not find the .* column|column .* does not exist/i.test(err.message ?? '');
 }
 
-/** El método existe en la app, pero la base de datos todavía no lo acepta. */
-export class EngineNotEnabledError extends Error {
-  constructor() {
-    super('Este método todavía no está activado. Elige otro mientras tanto.');
-  }
+/**
+ * Sin la migración 20261224000001, la base de datos no conoce Método Feynman.
+ * La sesión se guarda entonces como Preguntas guiadas con esta marca, y al
+ * leerla vuelve a ser Feynman: el resto de la app no nota la diferencia.
+ */
+const FEYNMAN_MARK = 'metodo:feynman';
+
+function fromStored(session: SparkLearningSession): SparkLearningSession {
+  if (session.engine !== 'socratic' || session.persona !== FEYNMAN_MARK) return session;
+  return { ...session, engine: 'feynman', persona: null };
 }
 
 export async function createSession(
@@ -264,15 +269,19 @@ export async function createSession(
   const optionalColumns = ['objective', 'intensity', 'selected_note_ids'] as const;
   type Row = Record<string, unknown>;
   const row: Row = { ...session } as Row;
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     const { data, error } = await db
       .from('spark_learning_sessions')
       .insert(row)
       .select()
       .single();
-    if (!error) return data as SparkLearningSession;
-    // 23514: la base de datos aún no acepta este método (falta una migración).
-    if (error.code === '23514') throw new EngineNotEnabledError();
+    if (!error) return fromStored(data as SparkLearningSession);
+    // 23514: el nombre del método no está entre los que acepta la tabla.
+    if (error.code === '23514' && row.engine === 'feynman') {
+      row.engine = 'socratic';
+      row.persona = FEYNMAN_MARK;
+      continue;
+    }
     if (!isMissingColumnError(error)) throw new Error(error.message);
     // Find which optional column the server complained about and drop it.
     const message = (error.message ?? '').toLowerCase();
@@ -287,13 +296,14 @@ export async function getSession(
   db: Client,
   sessionId: string
 ): Promise<SparkLearningSession | null> {
-  return row<SparkLearningSession>(
+  const stored = row<SparkLearningSession>(
     await db
       .from('spark_learning_sessions')
       .select('*')
       .eq('id', sessionId)
       .maybeSingle()
   );
+  return stored && fromStored(stored);
 }
 
 export async function getSessions(
@@ -307,7 +317,7 @@ export async function getSessions(
     .eq('user_id', userId)
     .order('started_at', { ascending: false });
   if (status) query = query.eq('status', status);
-  return rows<SparkLearningSession>(await query);
+  return rows<SparkLearningSession>(await query).map(fromStored);
 }
 
 /** Cierra una sesión abierta. Devuelve false si ya estaba cerrada. */
@@ -713,7 +723,7 @@ export async function getCompletedSessionsLast(
       .eq('status', 'completed')
       .gte('ended_at', cutoff)
       .order('ended_at', { ascending: false })
-  );
+  ).map(fromStored);
 }
 
 /** Hora de cada turno por sesión, para medir el tiempo de estudio. */
