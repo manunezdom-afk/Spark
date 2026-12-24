@@ -1,3 +1,4 @@
+import { fitMaterial } from '../material';
 import type { EngineContext, LearningEngine } from '../types';
 import { buildOutputFormat } from './payload-formats';
 
@@ -46,13 +47,15 @@ Tono: directo, exigente y cercano, sin condescendencia.
 function buildTopicsContext(ctx: EngineContext): string {
   if (!ctx.topics.length) return '';
 
+  const materials = fitMaterial(ctx.topics.map((t) => t.summary ?? ''));
   const lines = ctx.topics.map((topic, i) => {
+    const material = materials[i];
     const meta = [topic.category, topic.tags.length ? topic.tags.join(', ') : null]
       .filter(Boolean)
       .join(' · ');
     return [
       `${i + 1}. **${topic.title}**${meta ? ` (${meta})` : ''}`,
-      topic.summary?.trim() ? `   Material: ${topic.summary.trim()}` : null,
+      material ? `   Material: ${material}` : null,
     ]
       .filter(Boolean)
       .join('\n');

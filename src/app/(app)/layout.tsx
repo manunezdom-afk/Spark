@@ -9,6 +9,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { NovaAskProvider } from "@/components/nova/NovaAskProvider";
 import { WelcomeTour } from "@/components/onboarding/WelcomeTour";
 import { KairosBridgeProvider } from "@/components/providers/KairosBridgeProvider";
+import { TimeZoneSync } from "@/components/providers/TimeZoneSync";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -16,6 +17,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     <AuthProvider>
       <TooltipProvider delayDuration={200} skipDelayDuration={300}>
         <NovaAskProvider>
+          <TimeZoneSync />
           <KairosBridgeProvider />
           <div className="flex min-h-dvh bg-background">
             <Sidebar />

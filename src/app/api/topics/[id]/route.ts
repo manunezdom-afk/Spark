@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { getTopic, updateTopic, deleteTopic } from "@/lib/spark/queries";
+import { deleteTopics, getTopic, updateTopic } from "@/lib/spark/queries";
 import type { SparkTopic } from "@/modules/spark/types";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -9,11 +9,11 @@ export async function GET(_request: NextRequest, { params }: RouteContext) {
   const { id } = await params;
   const db = await getSupabaseServerClient();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
   const topic = await getTopic(db, id);
   if (!topic || topic.user_id !== user.id) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ error: "No lo encontré. Puede que ya se haya borrado." }, { status: 404 });
   }
   return NextResponse.json({ topic });
 }
@@ -22,11 +22,11 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
   const { id } = await params;
   const db = await getSupabaseServerClient();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
   const existing = await getTopic(db, id);
   if (!existing || existing.user_id !== user.id) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ error: "No lo encontré. Puede que ya se haya borrado." }, { status: 404 });
   }
 
   // Solo se aceptan los campos que el usuario puede editar.
@@ -56,13 +56,18 @@ export async function DELETE(_request: NextRequest, { params }: RouteContext) {
   const { id } = await params;
   const db = await getSupabaseServerClient();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
   const existing = await getTopic(db, id);
   if (!existing || existing.user_id !== user.id) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ error: "No lo encontré. Puede que ya se haya borrado." }, { status: 404 });
   }
 
-  await deleteTopic(db, id);
-  return NextResponse.json({ ok: true });
+  try {
+    await deleteTopics(db, user.id, [existing]);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("[topics] no se pudo borrar", { id, err });
+    return NextResponse.json({ error: "No pude borrar el tema. Intenta de nuevo." }, { status: 500 });
+  }
 }

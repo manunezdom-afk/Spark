@@ -1,417 +1,183 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import {
-  ChevronLeft,
-  Play,
-  AlertCircle,
-  ClipboardList,
-  History,
-  Sparkles,
-  BookOpen,
-  ArrowRight,
-} from "lucide-react";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
-import {
-  getTopic,
-  getMasteryStates,
-  getErrorPatterns,
-  getSessions,
-} from "@/lib/spark/queries";
+import { notFound, redirect } from "next/navigation";
+import { ArrowUpRight, ChevronLeft } from "lucide-react";
+
+import { kairosSubjectUrl } from "@/lib/spark/ecosystem";
 import { getTopicMaterials } from "@/lib/spark/kairos-bridge";
-import { MasteryBar } from "@/components/mastery/MasteryBar";
-import { KairosSourceHeader } from "@/components/topics/KairosSourceHeader";
-import { KairosFlashcardsImport } from "@/components/topics/KairosFlashcardsImport";
-import { TopicActions } from "@/components/topics/TopicActions";
-import { MethodQuickCard } from "@/components/methods/MethodQuickCard";
+import {
+  getDueFlashcards,
+  getErrorPatterns,
+  getMasteryStates,
+  getSessions,
+  getTopic,
+} from "@/lib/spark/queries";
+import {
+  cardsStep,
+  chooseMethods,
+  rankTopics,
+  resumeStep,
+  trainStep,
+  type StudyStep,
+} from "@/lib/spark/study-plan";
+import { nextReviewLabel, topicStage } from "@/lib/spark/topic-status";
+import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { getUserTimeZone } from "@/lib/time/user-zone";
+
+import { ErrorPatternList } from "@/components/errors/ErrorPatternList";
+import { MasteryRing } from "@/components/mastery/MasteryRing";
+import { SessionList } from "@/components/sessions/SessionList";
+import { DeleteTopicButton } from "@/components/topics/DeleteTopicButton";
+import { EditTopicButton } from "@/components/topics/EditTopicButton";
+import { TopicNotes } from "@/components/topics/TopicNotes";
+import { StepHero } from "@/components/training/StepHero";
+import { StepRow } from "@/components/training/StepRow";
+
 import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
-import type { LearningEngine, TopicMaterial } from "@/modules/spark/types";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Tema" };
 
-type RouteParams = { params: Promise<{ id: string }> };
+const ACTION_CLASS =
+  "rounded-full px-3 py-1.5 text-[14px] font-medium text-ink-secondary transition-colors hover:bg-black/[0.05]";
 
-interface RecommendedMethod {
-  key: LearningEngine | "test";
-  reason: string;
-}
-
-/**
- * Selecciona 2 métodos recomendados según el estado de maestría
- * del tema. La lógica privilegia construcción cuando no hay base
- * y evaluación cuando ya hay dominio.
- *
- *   sin entrenar (0%)  → preguntas guiadas (base) + cazar errores (calibrar)
- *   frágil  (1–39%)    → preguntas guiadas (consolidar) + caso real (aplicar)
- *   construcción (40–69%) → defender postura (presión) + conectar temas (síntesis)
- *   sólido (70%+)      → generar prueba (medir) + conectar temas (extender)
- */
-function pickRecommendedMethods(masteryScore: number): RecommendedMethod[] {
-  if (masteryScore === 0) {
-    return [
-      {
-        key: "socratic",
-        reason: "Construye base con preguntas que te lleven al porqué.",
-      },
-      {
-        key: "debugger",
-        reason: "Detecta qué partes te suenan pero no entiendes del todo.",
-      },
-    ];
-  }
-  if (masteryScore < 40) {
-    return [
-      {
-        key: "socratic",
-        reason: "Repite las capas de causalidad hasta que la regla se sostenga.",
-      },
-      {
-        key: "roleplay",
-        reason: "Aplica el concepto en un caso real para fijar la mecánica.",
-      },
-    ];
-  }
-  if (masteryScore < 70) {
-    return [
-      {
-        key: "devils_advocate",
-        reason: "Sube la presión: defiende tu postura ante contraataques reales.",
-      },
-      {
-        key: "bridge_builder",
-        reason: "Conecta este tema con otros para fortalecer el armazón.",
-      },
-    ];
-  }
-  return [
-    {
-      key: "test",
-      reason: "Mide tu nivel real con una prueba simulada y corrección automática.",
-    },
-    {
-      key: "bridge_builder",
-      reason: "Extiende lo dominado: descubre conexiones no obvias con otros temas.",
-    },
-  ];
-}
-
-export default async function TopicDetailPage({ params }: RouteParams) {
+export default async function TopicPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = await getSupabaseServerClient();
   const {
     data: { user },
   } = await db.auth.getUser();
-  if (!user) return notFound();
+  if (!user) redirect("/login");
 
   const topic = await getTopic(db, id);
-  if (!topic || topic.user_id !== user.id) return notFound();
+  if (!topic || topic.user_id !== user.id || topic.is_archived) notFound();
 
-  const [mastery, errors, allSessions, materials] = await Promise.all([
-    getMasteryStates(db, user.id, [topic.id]),
-    getErrorPatterns(db, user.id, [topic.id]),
+  const now = new Date();
+  const [timeZone, mastery, errors, allSessions, dueCards, materials] = await Promise.all([
+    getUserTimeZone(),
+    getMasteryStates(db, user.id, [id]),
+    getErrorPatterns(db, user.id, [id], 50),
     getSessions(db, user.id),
-    topic.source_note_ids?.length
-      ? getTopicMaterials(db, user.id, topic.source_note_ids)
-      : Promise.resolve([] as TopicMaterial[]),
+    getDueFlashcards(db, user.id, id),
+    getTopicMaterials(db, user.id, topic.source_note_ids),
   ]);
+  const sessions = allSessions.filter((s) => s.topic_ids.includes(id));
+  const completed = sessions.filter((s) => s.status === "completed");
+  const [{ level, due, nextReview }] = rankTopics({ topics: [topic], mastery, errors, completed }, now);
 
-  const m = mastery[0];
-  const masteryScore = m?.mastery_score ?? 0;
-  const sessions = allSessions.filter((s) => s.topic_ids.includes(topic.id));
-  const completedSessions = sessions.filter((s) => s.status === "completed");
-  const recommended = pickRecommendedMethods(masteryScore);
+  // La página ya es del tema: cada paso se titula con su método.
+  const methods = chooseMethods(level).map((choice) => ({
+    ...trainStep(topic, choice),
+    title: ENGINE_LABELS[choice.engine],
+  }));
+  const open = sessions.find((s) => s.status === "active");
+  const [next, ...others]: StudyStep[] = [
+    ...(open ? [{ ...resumeStep(open, [topic]), title: ENGINE_LABELS[open.engine] }] : []),
+    ...methods,
+  ];
+  const also: StudyStep[] = [
+    ...(dueCards.length ? [cardsStep(dueCards.length, { topicId: id })] : []),
+    ...others,
+    {
+      kind: "link",
+      title: "Hazte una prueba",
+      reason: "Preguntas nuevas con nota y corrección.",
+      cta: "Crear",
+      href: `/tests/new?topic=${id}`,
+      minutes: null,
+      engine: "test_alternativas",
+    },
+  ];
 
-  const masteryStateLabel =
-    masteryScore === 0
-      ? "sin entrenar"
-      : masteryScore < 40
-        ? "en construcción"
-        : masteryScore < 70
-          ? "avanzando"
-          : "sólido";
+  const facts = [
+    topicStage(level),
+    level.sessions > 0 && `${level.sessions} ${level.sessions === 1 ? "sesión" : "sesiones"}`,
+    due ? "Le toca repaso" : nextReview && nextReviewLabel(nextReview, now, timeZone),
+  ];
 
   return (
-    <div className="p-6 md:p-10 max-w-4xl mx-auto">
-      {/* ── Top bar ────────────────────────────────────────── */}
-      <div className="flex items-center justify-between gap-3 mb-6">
-        <Link
-          href="/topics"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
-          Temas
-        </Link>
-        <TopicActions topic={topic} />
+    <div className="mx-auto flex w-full max-w-5xl animate-fade-up flex-col gap-8 px-4 py-6 md:gap-10 md:p-12">
+      <div>
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <Link
+            href="/topics"
+            className="inline-flex items-center gap-1 text-[14px] font-medium text-ink-secondary transition-colors hover:text-ink"
+          >
+            <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+            Temas
+          </Link>
+          <div className="flex items-center gap-1">
+            <EditTopicButton topic={topic} className={`${ACTION_CLASS} hover:text-ink`}>
+              Editar
+            </EditTopicButton>
+            <DeleteTopicButton topic={topic} className={`${ACTION_CLASS} hover:text-rose-700`}>
+              Borrar
+            </DeleteTopicButton>
+          </div>
+        </div>
+        <header className="flex items-center gap-5 md:gap-7">
+          <MasteryRing score={level.sessions ? level.score : null} size={88} />
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] font-medium text-ink-secondary">
+              {topic.is_demo ? "Ejemplo" : topic.category}
+              {topic.kairos_subject_id && (
+                <a
+                  href={kairosSubjectUrl(topic.kairos_subject_id)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 hover:text-ink"
+                >
+                  <span
+                    aria-hidden
+                    className="h-2 w-2 rounded-full"
+                    style={{ background: topic.kairos_color ?? "#A78BFA" }}
+                  />
+                  Ver en Kairos
+                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
+                </a>
+              )}
+            </p>
+            <h1 className="mt-0.5 break-words text-[28px] font-semibold leading-[1.1] tracking-tight text-ink md:text-[40px]">
+              {topic.title}
+            </h1>
+            <p className="mt-1.5 text-[15px] text-ink-secondary">{facts.filter(Boolean).join(" · ")}</p>
+          </div>
+        </header>
       </div>
 
-      {/* ── Hero ───────────────────────────────────────────── */}
-      <header className="flex flex-col gap-3 mb-8">
-        {topic.kairos_subject_id && (
-          <KairosSourceHeader
-            subjectId={topic.kairos_subject_id}
-            color={topic.kairos_color}
-          />
-        )}
-        {topic.category && (
-          <span className="font-medium text-[11px] text-muted-foreground">
-            {topic.category}
-          </span>
-        )}
-        <h1 className="text-3xl md:text-4xl font-medium tracking-tight leading-[1.15] text-foreground break-words">
-          {topic.title}
-        </h1>
-        {topic.summary && (
-          <p className="text-[14px] md:text-[15px] text-muted-foreground leading-relaxed max-w-3xl">
-            {topic.summary}
-          </p>
-        )}
-      </header>
+      <StepHero step={next} eyebrow={open ? "Sigue donde quedaste" : "Lo mejor para este tema ahora"} />
 
-      {/* ── Action bar — los 2 CTAs principales ─────────────── */}
-      <section className="mb-10">
-        <div className="flex flex-wrap items-center gap-3">
+      <section>
+        <div className="mb-3 flex items-baseline justify-between gap-3">
+          <h2 className="text-[17px] font-semibold tracking-tight text-ink">También puedes</h2>
           <Link
-            href={`/sessions/new?topic=${topic.id}`}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-spark text-white text-[14px] font-semibold hover:bg-spark/90 transition-colors shadow-soft"
+            href={`/sessions/new?topic=${id}`}
+            className="shrink-0 text-[14px] font-semibold text-spark-deep hover:underline"
           >
-            <Play className="w-3.5 h-3.5" strokeWidth={1.5} fill="currentColor" />
-            Entrenar este tema
+            Ver las seis formas
           </Link>
-          <Link
-            href={`/tests/new?topic=${topic.id}`}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-full border border-black/[0.08] bg-white/60 text-[14px] font-medium text-foreground/85 hover:bg-white hover:border-black/[0.16] transition-colors"
-          >
-            <ClipboardList className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Generar prueba
-          </Link>
-          {topic.source_note_ids?.length ? (
-            <KairosFlashcardsImport topicId={topic.id} />
-          ) : null}
-          <span className="text-[12px] text-muted-foreground">
-            Estado: <span className="text-foreground/70 font-medium">{masteryStateLabel}</span>
-          </span>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          {also.map((step) => (
+            <StepRow key={step.title} step={step} />
+          ))}
         </div>
       </section>
 
-      {/* ── Progreso (3 metrics) ─────────────────────────────── */}
-      <section className="mb-10">
-        <h2 className="font-medium text-[11px] text-muted-foreground/70 mb-4">
-          Tu progreso en este tema
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="p-4 rounded-2xl border border-black/[0.06] bg-white/60">
-            <div className="font-medium text-[11px] text-muted-foreground mb-2">
-              Maestría
-            </div>
-            <MasteryBar score={masteryScore} size="lg" />
-          </div>
-          <div className="p-4 rounded-2xl border border-black/[0.06] bg-white/60">
-            <div className="font-medium text-[11px] text-muted-foreground mb-2">
-              Sesiones
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-semibold tabular-nums text-foreground">
-                {completedSessions.length}
-              </span>
-              <span className="text-[11px] text-muted-foreground">
-                {completedSessions.length === 1 ? "completada" : "completadas"}
-              </span>
-            </div>
-          </div>
-          <div className="p-4 rounded-2xl border border-black/[0.06] bg-white/60">
-            <div className="font-medium text-[11px] text-muted-foreground mb-2">
-              Errores acumulados
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-semibold tabular-nums text-foreground">
-                {m?.total_errors ?? 0}
-              </span>
-              <span className="text-[11px] text-muted-foreground">
-                {(m?.total_errors ?? 0) === 1 ? "patrón" : "patrones"}
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Métodos recomendados (solo 2, contextuales) ──────── */}
-      <section className="mb-10">
-        <h2 className="font-medium text-[11px] text-muted-foreground/70 mb-1">
-          Recomendado para este tema
-        </h2>
-        <p className="text-[12.5px] text-muted-foreground mb-4 max-w-2xl">
-          Según tu estado actual ({masteryStateLabel}), estos dos métodos van a darte
-          el mejor avance ahora.
-        </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {recommended.map((r, i) => {
-            const href =
-              r.key === "test"
-                ? `/tests/new?topic=${topic.id}`
-                : `/sessions/new?engine=${r.key}&topic=${topic.id}`;
-            return (
-              <MethodQuickCard
-                key={r.key}
-                methodKey={r.key}
-                href={href}
-                animationIndex={i}
-                variant="recommendation"
-                reason={r.reason}
-              />
-            );
-          })}
-        </div>
-      </section>
-
-      {/* ── Material (apuntes de Kairos) ─────────────────────── */}
-      {materials.length > 0 && (
-        <section className="mb-10">
-          <h2 className="font-medium text-[11px] text-muted-foreground/70 mb-4 flex items-center gap-2">
-            <BookOpen className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Material de Kairos
-            <span className="text-foreground/40 normal-case tracking-normal">
-              ({materials.length})
-            </span>
-          </h2>
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-2">
-            {materials.slice(0, 8).map((mat) => (
-              <MaterialRow key={mat.id} material={mat} />
-            ))}
-          </ul>
-          {materials.length > 8 && (
-            <p className="text-[11.5px] text-muted-foreground/70 mt-2">
-              +{materials.length - 8} apuntes más disponibles al iniciar la sesión.
-            </p>
-          )}
-        </section>
-      )}
-
-      {/* ── Sesiones recientes de este tema ──────────────────── */}
-      {sessions.length > 0 && (
-        <section className="mb-10">
-          <h2 className="font-medium text-[11px] text-muted-foreground/70 mb-4 flex items-center gap-2">
-            <History className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Historial de este tema
-            <span className="text-foreground/40 normal-case tracking-normal">
-              ({sessions.length})
-            </span>
-          </h2>
-          <ul className="flex flex-col gap-2">
-            {sessions.slice(0, 6).map((s) => {
-              const isTest =
-                s.engine === "test_alternativas" || s.engine === "test_desarrollo";
-              const href = isTest
-                ? s.status === "completed"
-                  ? `/tests/${s.id}/results`
-                  : `/tests/${s.id}/take`
-                : `/sessions/${s.id}`;
-              return (
-                <Link
-                  key={s.id}
-                  href={href}
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-black/[0.06] bg-white/55 hover:bg-white hover:border-black/[0.12] transition-all duration-200"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="font-medium text-[11px] text-foreground/70 shrink-0 truncate max-w-[180px]">
-                      {ENGINE_LABELS[s.engine]}
-                    </span>
-                    <span className="text-[11.5px] text-muted-foreground truncate">
-                      {new Date(s.started_at).toLocaleDateString("es", {
-                        day: "2-digit",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </div>
-                  <span
-                    className={`font-medium text-[11px] shrink-0 ${ s.status === "completed" ? "text-emerald-600" : s.status === "active" ? "text-spark" : "text-muted-foreground" }`}
-                  >
-                    {s.status === "completed"
-                      ? `${s.score ?? 0}%`
-                      : s.status === "active"
-                        ? "En curso"
-                        : "Abandonada"}
-                  </span>
-                </Link>
-              );
-            })}
-          </ul>
-          {sessions.length > 6 && (
-            <Link
-              href="/sessions"
-              className="mt-3 inline-flex items-center gap-1 text-[11.5px] font-medium text-muted-foreground hover:text-foreground"
-            >
-              Ver todas las sesiones
-              <ArrowRight className="w-3 h-3" strokeWidth={1.5} />
-            </Link>
-          )}
-        </section>
-      )}
-
-      {/* ── Errores acumulados ───────────────────────────────── */}
       {errors.length > 0 && (
         <section>
-          <h2 className="font-medium text-[11px] text-muted-foreground/70 mb-4 flex items-center gap-2">
-            <AlertCircle className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Patrones de error
-            <span className="text-foreground/40 normal-case tracking-normal">
-              ({errors.length})
-            </span>
-          </h2>
-          <ul className="flex flex-col gap-2">
-            {errors.map((e) => (
-              <li
-                key={e.id}
-                className="flex items-start gap-3 p-3 rounded-xl border border-black/[0.06] bg-white/60"
-              >
-                <span className="font-medium text-[11px] text-muted-foreground shrink-0 mt-0.5">
-                  {e.error_type}
-                </span>
-                <p className="text-[13px] flex-1 text-foreground/90 break-words leading-relaxed">
-                  {e.description}
-                </p>
-                <span className="tabular-nums text-[10px] text-muted-foreground shrink-0 mt-0.5">
-                  {e.frequency}×
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4">
-            <Link
-              href={`/sessions/new?engine=debugger&topic=${topic.id}`}
-              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-spark hover:gap-2 transition-all"
-            >
-              <Sparkles className="w-3 h-3" strokeWidth={1.5} />
-              Repasar estos errores con identificación guiada
-              <ArrowRight className="w-3 h-3" strokeWidth={1.5} />
-            </Link>
-          </div>
+          <h2 className="mb-3 text-[17px] font-semibold tracking-tight text-ink">Errores por corregir</h2>
+          <ErrorPatternList errors={errors} />
+        </section>
+      )}
+
+      <TopicNotes topic={topic} materials={materials} />
+
+      {completed.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-[17px] font-semibold tracking-tight text-ink">Lo que has hecho</h2>
+          <SessionList sessions={completed.slice(0, 6)} />
         </section>
       )}
     </div>
-  );
-}
-
-// ──────────────────────────────────────────────────────────────
-// Material row — compact, shows title + block_count if any.
-
-function MaterialRow({ material }: { material: TopicMaterial }) {
-  return (
-    <li className="flex items-start gap-2.5 p-3 rounded-xl border border-black/[0.06] bg-white/55">
-      <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-nova-soft border border-nova/20 shrink-0 mt-0.5">
-        <BookOpen className="w-3 h-3 text-nova-mid" strokeWidth={1.5} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-medium text-foreground truncate">
-          {material.title}
-        </div>
-        <div className="text-[10.5px] text-muted-foreground tabular-nums">
-          {material.block_count > 0
-            ? `${material.block_count} ${material.block_count === 1 ? "bloque" : "bloques"} útiles`
-            : "sin bloques útiles aún"}
-          {material.has_children && " · con sub-páginas"}
-        </div>
-      </div>
-    </li>
   );
 }

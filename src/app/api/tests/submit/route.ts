@@ -7,7 +7,6 @@ import {
   getSessionTurns,
   getMasteryStates,
   getTopicsByIds,
-  appendTurn,
   incrementRateLimit,
 } from '@/lib/spark/queries';
 import { saveLearningOutcome } from '@/lib/spark/outcome';
@@ -20,7 +19,6 @@ import type {
   TestQuestion,
   TestQuestionResult,
   TestQuestionsPayload,
-  TestResultPayload,
 } from '@/modules/spark/types';
 
 interface SubmitRequest {
@@ -59,6 +57,7 @@ async function gradeWritten(
       correct: score >= 60,
       score,
       feedback: graded?.feedback?.trim() || 'Sin comentario para esta respuesta.',
+      user_answer: answers.find((a) => a.question_id === q.id)?.text_answer?.trim() || undefined,
     };
   });
   return { results, feedback: parsed.overall_feedback?.trim() ?? '' };
@@ -118,36 +117,17 @@ export async function POST(request: NextRequest) {
     }`;
   }
 
-  const payload: TestResultPayload = {
-    type: 'test_result',
-    score,
-    question_results: results,
-    feedback,
-  };
-
   try {
-    await appendTurn(db, {
-      session_id: session.id,
-      role: 'user',
-      content: 'Respuestas enviadas',
-      payload: null,
-      turn_index: turns.length,
-    });
-    await appendTurn(db, {
-      session_id: session.id,
-      role: 'assistant',
-      content: `Resultado: ${score}/100`,
-      payload,
-      turn_index: turns.length + 1,
-    });
-    await saveLearningOutcome(db, user.id, {
+    const saved = await saveLearningOutcome(db, user.id, {
       session,
       topics,
       mastery,
-      score,
-      feedback,
+      result: { type: 'test_result', score, question_results: results, feedback },
       ...reviewFromTest(testType, questions, results, answers),
     });
+    if (!saved) {
+      return NextResponse.json({ error: 'Esta prueba ya fue enviada.' }, { status: 409 });
+    }
   } catch (err) {
     console.error('[tests/submit] no se pudo guardar el resultado', { sessionId: session.id, err });
     return NextResponse.json(

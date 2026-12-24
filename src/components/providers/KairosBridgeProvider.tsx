@@ -12,26 +12,21 @@ export function KairosBridgeProvider() {
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    let pending: ReturnType<typeof setTimeout> | undefined;
 
     async function sync() {
       const res = await fetch("/api/bridge/kairos/sync", { method: "POST" });
       if (!res.ok) return;
-      const body = (await res.json()) as {
-        created: number;
-        updated: number;
-        deleted?: number;
-      };
-      if (body.created > 0 || body.updated > 0 || (body.deleted ?? 0) > 0) {
-        if (body.created > 0) {
-          toast.success(
-            `Kairos sincronizado · ${body.created} ${body.created === 1 ? "materia nueva" : "materias nuevas"}`,
-            { duration: 4000 },
-          );
-        } else if (body.updated > 0) {
-          toast("Kairos actualizado · tus apuntes están al día", { duration: 3000 });
-        }
-        router.refresh();
+      const { created, updated } = (await res.json()) as { created: number; updated: number };
+      if (!created && !updated) return;
+      if (created) {
+        toast.success(
+          created === 1
+            ? "Traje una materia nueva de Kairos"
+            : `Traje ${created} materias nuevas de Kairos`,
+        );
       }
+      router.refresh();
     }
 
     async function setup() {
@@ -42,7 +37,7 @@ export function KairosBridgeProvider() {
       } = await supabase.auth.getUser();
       if (!user) return;
 
-      // Realtime: cuando Kairos guarda un nuevo snapshot, re-sincronizar
+      // Kairos guarda cada pocos segundos mientras se escribe: se espera a que pare.
       channel = supabase
         .channel("kairos-bridge")
         .on(
@@ -53,7 +48,10 @@ export function KairosBridgeProvider() {
             table: "kairos_snapshots",
             filter: `user_id=eq.${user.id}`,
           },
-          () => sync(),
+          () => {
+            clearTimeout(pending);
+            pending = setTimeout(() => sync().catch(() => {}), 5000);
+          },
         )
         .subscribe();
     }
@@ -61,6 +59,7 @@ export function KairosBridgeProvider() {
     setup().catch(() => {});
 
     return () => {
+      clearTimeout(pending);
       if (channel) supabase.removeChannel(channel);
     };
   }, [router]);

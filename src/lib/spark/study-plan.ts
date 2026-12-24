@@ -1,0 +1,269 @@
+// Decide qué conviene entrenar ahora y con qué método. Lógica pura: la usan
+// Hoy, la pantalla de resultado y la ficha de cada tema.
+
+import {
+  ENGINE_LABELS,
+  METHOD_MINUTES,
+  type MethodEngine,
+} from "@/modules/spark/engines/catalog";
+import type {
+  LearningEngine,
+  SparkErrorPattern,
+  SparkLearningSession,
+  SparkMasteryState,
+  SparkTopic,
+} from "@/modules/spark/types";
+
+// ── Qué método le sirve a un tema ────────────────────────────
+
+export interface TopicLevel {
+  /** Dominio, 0–100. */
+  score: number;
+  /** Sesiones terminadas. */
+  sessions: number;
+  openErrors: number;
+  lastEngine?: LearningEngine | null;
+}
+
+export interface MethodChoice {
+  engine: MethodEngine;
+  reason: string;
+}
+
+/**
+ * Los dos métodos que más le sirven a un tema según su nivel: primero
+ * entender, luego explicarlo con palabras propias, después defenderlo y
+ * aplicarlo. No repite el último usado si hay otra opción igual de buena.
+ */
+export function chooseMethods(level: TopicLevel): [MethodChoice, MethodChoice] {
+  const { score, sessions, openErrors, lastEngine } = level;
+  if (sessions === 0) {
+    return [
+      { engine: "socratic", reason: "Es tu primera vez con este tema: empieza por el porqué." },
+      { engine: "feynman", reason: "Explícalo simple y verás al instante qué te falta." },
+    ];
+  }
+
+  const byLevel = choicesByLevel(score);
+  if (openErrors > 0 && lastEngine !== "debugger") {
+    const count = openErrors === 1 ? "un error" : `${openErrors} errores`;
+    return [
+      { engine: "debugger", reason: `Tienes ${count} por corregir en este tema.` },
+      byLevel[0].engine === "debugger" ? byLevel[1] : byLevel[0],
+    ];
+  }
+  return byLevel[0].engine === lastEngine ? [byLevel[1], byLevel[0]] : byLevel;
+}
+
+function choicesByLevel(score: number): [MethodChoice, MethodChoice] {
+  if (score < 45) {
+    return [
+      { engine: "socratic", reason: "Todavía no está firme: vuelve a la base, pregunta a pregunta." },
+      { engine: "feynman", reason: "Explícalo simple para encontrar la pieza que falta." },
+    ];
+  }
+  if (score < 70) {
+    return [
+      { engine: "feynman", reason: "Ya tienes la base: comprueba si puedes explicarla simple." },
+      { engine: "debugger", reason: "Afina el ojo: encuentra lo que está mal en un texto creíble." },
+    ];
+  }
+  if (score < 85) {
+    return [
+      { engine: "devils_advocate", reason: "Vas bien: defiéndelo cuando te lo cuestionan." },
+      { engine: "roleplay", reason: "Vas bien: úsalo en una situación real." },
+    ];
+  }
+  return [
+    { engine: "roleplay", reason: "Lo dominas: úsalo en una situación real." },
+    { engine: "devils_advocate", reason: "Lo dominas: ponlo a prueba con objeciones difíciles." },
+  ];
+}
+
+// ── Qué hacer hoy ────────────────────────────────────────────
+
+export interface StudySnapshot {
+  topics: SparkTopic[];
+  mastery: SparkMasteryState[];
+  /** Errores sin corregir. */
+  errors: SparkErrorPattern[];
+  /** Sesiones terminadas, la más nueva primero. */
+  completed: SparkLearningSession[];
+  activeSessions: SparkLearningSession[];
+  cardsDue: number;
+  daysToDeadline: number | null;
+}
+
+interface StepBase {
+  title: string;
+  /** Por qué ahora. */
+  reason: string;
+  cta: string;
+  minutes: number | null;
+  /** Da el color y el ícono; null es el repaso de tarjetas. */
+  engine: LearningEngine | null;
+}
+
+/** `link` lleva a una pantalla; `train` empieza la sesión con un toque. */
+export type StudyStep =
+  | (StepBase & { kind: "link"; href: string; /** Sesión que se retoma. */ sessionId?: string })
+  | (StepBase & { kind: "train"; engine: MethodEngine; topicIds: string[] });
+
+const MAX_STEPS = 3;
+const HOUR = 3_600_000;
+/** Pasado este tiempo, una sesión a medias ya no es «lo que estabas haciendo». */
+const RESUME_WINDOW = 72 * HOUR;
+/** Después de una prueba, el simulacro deja de ser lo urgente por un rato. */
+const TEST_REST = 20 * HOUR;
+
+/** Los próximos pasos, el más importante primero. Sin temas, queda vacío. */
+export function buildStudyPlan(snapshot: StudySnapshot, now: Date = new Date()): StudyStep[] {
+  const { activeSessions, cardsDue, completed, daysToDeadline } = snapshot;
+  const topics = snapshot.topics.filter((t) => !t.is_archived);
+  if (!topics.length) return [];
+
+  const steps: StudyStep[] = [];
+  const age = (iso: string | null) => (iso ? now.getTime() - Date.parse(iso) : Infinity);
+  const justTested = completed.some((s) => isTest(s.engine) && age(s.ended_at) < TEST_REST);
+  if (daysToDeadline !== null && daysToDeadline <= 7 && !justTested) {
+    steps.push(examStep(daysToDeadline));
+  }
+
+  const open = activeSessions.find((s) => age(s.started_at) < RESUME_WINDOW);
+  if (open) steps.push(resumeStep(open, topics));
+  if (cardsDue > 0) steps.push(cardsStep(cardsDue));
+
+  // Un tema con sesión abierta ya está en el plan.
+  const busy = new Set(open?.topic_ids ?? []);
+  for (const { topic, level } of rankTopics({ ...snapshot, topics }, now)) {
+    if (!busy.has(topic.id)) steps.push(trainStep(topic, chooseMethods(level)[0]));
+  }
+  return steps.slice(0, MAX_STEPS);
+}
+
+function examStep(days: number): StudyStep {
+  return {
+    kind: "link",
+    title:
+      days === 0
+        ? "Tu prueba es hoy"
+        : days === 1
+          ? "Tu prueba es mañana"
+          : `Tu prueba es en ${days} días`,
+    reason: "Haz un simulacro ahora: verás qué te falta con tiempo para arreglarlo.",
+    cta: "Hacer un simulacro",
+    href: "/tests/new",
+    minutes: 10,
+    engine: "test_alternativas",
+  };
+}
+
+export function resumeStep(session: SparkLearningSession, topics: SparkTopic[]): StudyStep {
+  const topic = topics.find((t) => session.topic_ids.includes(t.id));
+  return {
+    kind: "link",
+    title: topic?.title ?? ENGINE_LABELS[session.engine],
+    reason: "La dejaste a medias. Tu avance está guardado.",
+    cta: "Continuar",
+    href: sessionHref(session),
+    sessionId: session.id,
+    minutes: null,
+    engine: session.engine,
+  };
+}
+
+/** Repasar tarjetas: recién creadas (`fresh`) o solo las de un tema. */
+export function cardsStep(
+  count: number,
+  { fresh = false, topicId }: { fresh?: boolean; topicId?: string } = {},
+): StudyStep {
+  const cards = count === 1 ? "1 tarjeta" : `${count} tarjetas`;
+  return {
+    kind: "link",
+    title: fresh ? `Repasa ${count === 1 ? "tu tarjeta nueva" : `tus ${cards} nuevas`}` : `Repasa ${cards}`,
+    reason: fresh
+      ? "Un primer repaso ahora mismo es lo que más te ayuda a recordar."
+      : "Toca hoy: es justo antes de que se te empiece a olvidar.",
+    cta: "Repasar",
+    href: topicId ? `/flashcards/review?topic=${topicId}` : "/flashcards/review",
+    minutes: Math.max(1, Math.round(count / 3)),
+    engine: null,
+  };
+}
+
+export function trainStep(topic: SparkTopic, choice: MethodChoice): StudyStep & { kind: "train" } {
+  return {
+    kind: "train",
+    title: topic.title,
+    reason: choice.reason,
+    cta: "Empezar",
+    minutes: METHOD_MINUTES[choice.engine],
+    engine: choice.engine,
+    topicIds: [topic.id],
+  };
+}
+
+/** Un tema con lo que hace falta saber para elegirlo. */
+export interface TopicOption {
+  topic: SparkTopic;
+  level: TopicLevel;
+  /** Fecha del próximo repaso; null si nunca se entrenó. */
+  nextReview: string | null;
+  /** Ya le toca repaso. */
+  due: boolean;
+}
+
+/**
+ * Tus temas, el que más lo necesita primero: con errores o por repasar, luego
+ * los nuevos, luego los más flojos. Los de ejemplo van al final.
+ */
+export function rankTopics(
+  snapshot: Pick<StudySnapshot, "topics" | "mastery" | "errors" | "completed">,
+  now: Date = new Date(),
+): TopicOption[] {
+  const urgency = ({ level, due }: TopicOption) =>
+    level.openErrors > 0 || due ? 0 : level.sessions === 0 ? 1 : 2;
+  return snapshot.topics
+    .map((topic): TopicOption => {
+      const state = snapshot.mastery.find((m) => m.topic_id === topic.id);
+      const level = topicLevel(topic.id, snapshot);
+      const nextReview = level.sessions > 0 && state ? state.next_review_at : null;
+      return {
+        topic,
+        level,
+        nextReview,
+        due: nextReview !== null && Date.parse(nextReview) <= now.getTime(),
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.topic.is_demo) - Number(b.topic.is_demo) ||
+        urgency(a) - urgency(b) ||
+        a.level.score - b.level.score,
+    );
+}
+
+export function topicLevel(
+  topicId: string,
+  data: Pick<StudySnapshot, "mastery" | "errors" | "completed">,
+): TopicLevel {
+  const state = data.mastery.find((m) => m.topic_id === topicId);
+  return {
+    score: state?.mastery_score ?? 0,
+    sessions: state?.total_sessions ?? 0,
+    openErrors: data.errors.filter((e) => e.topic_id === topicId).length,
+    lastEngine: data.completed.find((s) => s.topic_ids.includes(topicId))?.engine ?? null,
+  };
+}
+
+export function isTest(engine: LearningEngine): boolean {
+  return engine === "test_alternativas" || engine === "test_desarrollo";
+}
+
+/** La pantalla donde se sigue una sesión o se ve su resultado. */
+export function sessionHref(session: Pick<SparkLearningSession, "id" | "engine" | "status">): string {
+  if (isTest(session.engine)) {
+    return `/tests/${session.id}/${session.status === "completed" ? "results" : "take"}`;
+  }
+  return session.status === "completed" ? `/sessions/${session.id}/summary` : `/sessions/${session.id}`;
+}

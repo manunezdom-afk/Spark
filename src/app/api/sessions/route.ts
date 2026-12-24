@@ -16,6 +16,7 @@ import {
   expandKairosDescendants,
 } from "@/lib/spark/kairos-bridge";
 import { emptyUserContext } from "@/lib/spark/user-context";
+import { getUserTimeZone } from "@/lib/time/user-zone";
 import { buildEngineConfig } from "@/modules/spark/engines";
 import type {
   CreateSessionRequest,
@@ -33,7 +34,7 @@ function readStatus(request: NextRequest): SessionStatus | undefined {
 export async function POST(request: NextRequest) {
   const db = await getSupabaseServerClient();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
   const body = (await request.json()) as CreateSessionRequest;
   if (!body.engine || !body.topic_ids?.length) {
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
       getTopicsByIds(db, body.topic_ids),
       getMasteryStates(db, user.id, body.topic_ids),
       getErrorPatterns(db, user.id, body.topic_ids),
-      getDaysToNearestDeadline(db, user.id),
+      getDaysToNearestDeadline(db, user.id, await getUserTimeZone()),
     ]);
 
     const ctx: EngineContext = {
@@ -126,7 +127,7 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const db = await getSupabaseServerClient();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
   const sessions = await getSessions(db, user.id, readStatus(request));
   return NextResponse.json({ sessions });
@@ -138,7 +139,7 @@ export async function GET(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const db = await getSupabaseServerClient();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
   const confirm = request.headers.get("x-confirm");
   if (confirm !== "clear-all-sessions") {

@@ -1,0 +1,184 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowRight, ChevronDown, Loader2 } from "lucide-react";
+
+import { chooseMethods, type TopicOption } from "@/lib/spark/study-plan";
+
+import { TopicMaterialPicker } from "@/components/topics/TopicMaterialPicker";
+import { useStartSession } from "@/components/training/useStartSession";
+import { Button } from "@/components/ui/button";
+
+import {
+  ENGINE_LABELS,
+  ENGINE_TOPIC_LIMITS,
+  METHOD_MINUTES,
+  type MethodEngine,
+} from "@/modules/spark/engines/catalog";
+import { ROLEPLAY_SCENARIOS } from "@/modules/spark/engines/scenarios";
+import type { SessionIntensity, SessionObjective } from "@/modules/spark/types";
+
+import { ChoiceChips } from "./ChoiceChips";
+import { MethodPicker } from "./MethodPicker";
+import { ScenarioPicker, type Scene } from "./ScenarioPicker";
+import { SetupBar } from "./SetupBar";
+import { SetupSection } from "./SetupSection";
+import { TopicPicker } from "./TopicPicker";
+
+const OBJECTIVES: { value: SessionObjective; label: string }[] = [
+  { value: "comprender", label: "Entenderlo" },
+  { value: "memorizar", label: "Recordarlo" },
+  { value: "practicar", label: "Aplicarlo" },
+  { value: "preparar_prueba", label: "Preparar una prueba" },
+];
+
+const INTENSITIES: { value: SessionIntensity; label: string }[] = [
+  { value: "baja", label: "Suave" },
+  { value: "media", label: "Normal" },
+  { value: "alta", label: "Exigente" },
+];
+
+/** Todo lo que define una sesión, en una pantalla y con todo ya elegido. */
+export function SessionSetup({
+  options: initialOptions,
+  initialTopics,
+  initialEngine,
+}: {
+  options: TopicOption[];
+  initialTopics: string[];
+  /** El que venía elegido; sin él, se sigue la recomendación del tema. */
+  initialEngine: MethodEngine | null;
+}) {
+  const { start, busy } = useStartSession();
+  const [options, setOptions] = useState(initialOptions);
+  const [selected, setSelected] = useState(initialTopics);
+  const [chosen, setChosen] = useState(initialEngine);
+  const [noteIds, setNoteIds] = useState<Set<string>>(new Set());
+  const [scene, setScene] = useState<Scene>(ROLEPLAY_SCENARIOS[0]);
+  const [objective, setObjective] = useState<SessionObjective>();
+  const [intensity, setIntensity] = useState<SessionIntensity>();
+
+  const topics = selected.flatMap((id) => options.find((o) => o.topic.id === id) ?? []);
+  const recommended = topics[0] ? chooseMethods(topics[0].level)[0].engine : null;
+  const engine = chosen ?? (topics.length > 1 ? "bridge_builder" : (recommended ?? "socratic"));
+  const { min, max } = ENGINE_TOPIC_LIMITS[engine];
+  // Los que sobran para este método no se pierden: vuelven si cambia.
+  const used = topics.slice(0, max);
+  const single = used.length === 1 ? used[0].topic : null;
+
+  const missing = min - used.length;
+  const problem =
+    missing > 0
+      ? used.length
+        ? "Elige otro tema para conectar"
+        : min > 1
+          ? `Elige ${min} temas para conectar`
+          : "Elige un tema"
+      : engine === "roleplay" && !scene.persona.trim()
+        ? "Escribe con quién hablas"
+        : null;
+
+  const pick = (ids: string[]) => {
+    setSelected(ids);
+    setNoteIds(new Set());
+  };
+
+  return (
+    <div className="flex flex-col gap-10">
+      <SetupSection
+        title={min > 1 ? "¿Qué temas quieres conectar?" : "¿Qué quieres entrenar?"}
+        hint={max > 1 ? (min > 1 ? `Elige de ${min} a ${max}.` : `Puedes combinar hasta ${max}.`) : undefined}
+      >
+        <TopicPicker
+          options={options}
+          selected={used.map((o) => o.topic.id)}
+          max={max}
+          onChange={pick}
+          onAdd={(option) => {
+            setOptions([option, ...options]);
+            pick(max === 1 ? [option.topic.id] : [...selected, option.topic.id].slice(-max));
+          }}
+        />
+        {single && single.source_note_ids.length > 0 && (
+          <div className="mt-3">
+            <TopicMaterialPicker
+              key={single.id}
+              topic={single}
+              selected={noteIds}
+              onChange={setNoteIds}
+            />
+          </div>
+        )}
+      </SetupSection>
+
+      <SetupSection title="¿Cómo?">
+        <MethodPicker value={engine} recommended={recommended} onChange={setChosen} />
+      </SetupSection>
+
+      {engine === "roleplay" && (
+        <SetupSection title="¿Con quién vas a hablar?">
+          <ScenarioPicker onChange={setScene} />
+        </SetupSection>
+      )}
+
+      <details className="group rounded-3xl border border-black/[0.06] bg-white/80">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-3xl px-5 py-4 text-[15px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
+          <span>
+            Ajustar la sesión <span className="font-normal text-ink-secondary">(opcional)</span>
+          </span>
+          <ChevronDown
+            className="h-5 w-5 text-ink-tertiary transition-transform group-open:rotate-180"
+            strokeWidth={1.5}
+            aria-hidden
+          />
+        </summary>
+        <div className="flex flex-col gap-5 px-5 pb-5">
+          <div>
+            <p className="mb-2 text-[14px] font-medium text-ink-secondary">¿Para qué lo estudias?</p>
+            <ChoiceChips label="Para qué" options={OBJECTIVES} value={objective} optional onChange={setObjective} />
+          </div>
+          <div>
+            <p className="mb-2 text-[14px] font-medium text-ink-secondary">¿Qué tan exigente quieres a Nova?</p>
+            <ChoiceChips label="Exigencia" options={INTENSITIES} value={intensity} optional onChange={setIntensity} />
+          </div>
+        </div>
+      </details>
+
+      <SetupBar
+        title={problem ?? used.map((o) => o.topic.title).join(" + ")}
+        detail={`${ENGINE_LABELS[engine]} · unos ${METHOD_MINUTES[engine]} min`}
+      >
+        <Button
+          variant="spark"
+          size="lg"
+          disabled={Boolean(problem) || busy}
+          onClick={() =>
+            void start({
+              engine,
+              topicIds: used.map((o) => o.topic.id),
+              noteIds: noteIds.size ? [...noteIds] : undefined,
+              ...(engine === "roleplay" && {
+                persona: scene.persona.trim(),
+                scenario: scene.scenario.trim() || undefined,
+              }),
+              objective,
+              intensity,
+            })
+          }
+        >
+          {busy ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+              Preparando…
+            </>
+          ) : (
+            <>
+              Empezar
+              <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+            </>
+          )}
+        </Button>
+      </SetupBar>
+    </div>
+  );
+}

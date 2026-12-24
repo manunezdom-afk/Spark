@@ -122,6 +122,21 @@
       radial-gradient(ellipse 720px 460px at 12% 108%, rgba(157, 107, 217, 0.13), transparent 62%);
   }
 
+  /* Tarjeta principal: degradado de marca con ondas que salen del ícono.
+     Todo va pintado en el fondo, así nada desborda la tarjeta. */
+  .spark-hero {
+    background:
+      repeating-radial-gradient(
+        circle at calc(100% - 120px) 50%,
+        transparent 0 58px,
+        rgba(255, 255, 255, 0.13) 59px,
+        transparent 60px
+      ),
+      radial-gradient(circle at 0% 0%, rgba(255, 190, 120, 0.5), transparent 46%),
+      radial-gradient(circle at 100% 100%, rgba(91, 138, 238, 0.45), transparent 48%),
+      var(--gradient-spark);
+  }
+
   /* ----- Brand gradient — text & background ----- */
   .text-brand-gradient {
     background: linear-gradient(
@@ -922,6 +937,24 @@
   to { stroke-dashoffset: -32; }
 }
 .spark-cable { animation: spark-cable 1.4s linear infinite; }
+
+/* Destellos que salen de la nota cuando va bien */
+@keyframes spark-burst {
+  0%   { opacity: 0; transform: rotate(var(--angle)) translateY(calc(var(--reach) * -0.55)) scaleY(0.2); }
+  35%  { opacity: 1; }
+  100% { opacity: 0; transform: rotate(var(--angle)) translateY(calc(var(--reach) * -1)) scaleY(1); }
+}
+.spark-burst {
+  position: absolute;
+  left: calc(50% - 2px);
+  top: calc(50% - 9px);
+  width: 4px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  opacity: 0;
+  animation: spark-burst 900ms cubic-bezier(0.16, 1, 0.3, 1) 950ms both;
+}
 
 /* Quien prefiere menos movimiento ve la app quieta. */
 @media (prefers-reduced-motion: reduce) {

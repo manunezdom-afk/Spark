@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { findSimilarError, similarity } from "@/lib/spark/error-matching";
-import { resolveTopicId } from "@/lib/spark/outcome";
+import { masteryChanges, resolveTopicId } from "@/lib/spark/outcome";
 import { gradeChoices, reviewFromTest, sanitizeQuestions, toPublicQuestions } from "@/lib/spark/test-grading";
 import { buildEvaluatorPrompt, parseEvaluation } from "@/modules/spark/prompts/evaluator";
 import type { EngineContext, SparkTopic } from "@/modules/spark/types";
-import { turns } from "./helpers";
+import { clipMaterial } from "@/modules/spark/material";
+import { mastery, topic, turns } from "./helpers";
 
 describe("parseEvaluation", () => {
   it("redondea y acota la nota, y descarta lo que viene mal formado", () => {
@@ -104,5 +105,32 @@ describe("pruebas", () => {
       "A. Verdadero",
       "B. Falso",
     ]);
+  });
+});
+
+describe("masteryChanges", () => {
+  it("promedia con las sesiones anteriores y marca la primera vez", () => {
+    const changes = masteryChanges(
+      [topic("a"), topic("b")],
+      [mastery("a", { mastery_score: 40, total_sessions: 3 })],
+      80,
+    );
+    expect(changes).toEqual([
+      { topic_id: "a", before: 40, after: 50 },
+      { topic_id: "b", before: null, after: 80 },
+    ]);
+  });
+});
+
+describe("clipMaterial", () => {
+  it("deja pasar apuntes cortos y trata lo vacío como ausente", () => {
+    expect(clipMaterial("  Una idea.  ")).toBe("Una idea.");
+    expect(clipMaterial("   ")).toBeNull();
+    expect(clipMaterial(null)).toBeNull();
+  });
+
+  it("corta los largos al final de una oración", () => {
+    const clipped = clipMaterial("Primera idea. Segunda idea. Tercera idea larguísima", 30);
+    expect(clipped).toBe("Primera idea. Segunda idea.\n[…]");
   });
 });

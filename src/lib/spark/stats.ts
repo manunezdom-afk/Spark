@@ -68,26 +68,20 @@ export function bucketByDay(
 }
 
 /**
- * Estima minutos invertidos a partir del número total de turns.
- * Heurística empírica: ~1.5 min por turn (incluye lectura + respuesta).
- * 0 turns → 0 minutos.
+ * Más de esto entre dos turnos es una pausa, no estudio. Una prueba tiene solo
+ * dos turnos (preguntas y resultado), así que admite un tramo más largo.
  */
-export function estimateMinutes(turnCount: number): number {
-  if (turnCount <= 0) return 0;
-  return Math.round(turnCount * 1.5);
-}
+const MAX_GAP_MINUTES = { session: 10, test: 45 };
 
 /**
- * Cuenta sesiones cuya ended_at cae dentro de los últimos N días
- * desde `now`. Día completo (00:00 a 23:59).
+ * Minutos de estudio según la hora de los turnos. Las pausas largas cuentan
+ * solo hasta el máximo: dejarla abierta una noche no suma horas.
  */
-export function countSessionsInLastDays(
-  sessions: SessionLike[],
-  days: number,
-  now: Date = new Date(),
-  timeZone?: string,
-): number {
-  const first = shiftDay(dayKey(now, timeZone), -(days - 1));
-  return sessions.filter((s) => s.ended_at && dayKey(new Date(s.ended_at), timeZone) >= first)
-    .length;
+export function activeMinutes(times: string[], kind: "session" | "test" = "session"): number {
+  const sorted = times.map((t) => Date.parse(t)).sort((a, b) => a - b);
+  let total = 0;
+  for (let i = 1; i < sorted.length; i += 1) {
+    total += Math.min((sorted[i] - sorted[i - 1]) / 60_000, MAX_GAP_MINUTES[kind]);
+  }
+  return sorted.length ? Math.max(1, Math.round(total)) : 0;
 }

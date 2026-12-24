@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+
+import { buildStudyPlan, chooseMethods, sessionHref, type StudySnapshot } from "@/lib/spark/study-plan";
+
+import { errorPattern, mastery, session, topic } from "./helpers";
+
+const NOW = new Date("2026-12-24T12:00:00.000Z");
+const RECENT = "2026-12-24T09:00:00.000Z";
+
+function plan(patch: Partial<StudySnapshot>) {
+  return buildStudyPlan(
+    {
+      topics: [],
+      mastery: [],
+      errors: [],
+      completed: [],
+      activeSessions: [],
+      cardsDue: 0,
+      daysToDeadline: null,
+      ...patch,
+    },
+    NOW,
+  );
+}
+
+describe("chooseMethods", () => {
+  const pick = (score: number, extra = {}) =>
+    chooseMethods({ score, sessions: 1, openErrors: 0, ...extra })[0].engine;
+
+  it("sube de método con el nivel: entender, explicar, defender, aplicar", () => {
+    expect(chooseMethods({ score: 0, sessions: 0, openErrors: 0 })[0].engine).toBe("socratic");
+    expect(pick(30)).toBe("socratic");
+    expect(pick(60)).toBe("feynman");
+    expect(pick(75)).toBe("devils_advocate");
+    expect(pick(92)).toBe("roleplay");
+  });
+
+  it("con errores abiertos propone cazarlos y dice cuántos son", () => {
+    const [first] = chooseMethods({ score: 80, sessions: 3, openErrors: 2 });
+    expect(first).toEqual({
+      engine: "debugger",
+      reason: "Tienes 2 errores por corregir en este tema.",
+    });
+  });
+
+  it("no repite el método recién usado ni ofrece dos veces el mismo", () => {
+    expect(pick(60, { lastEngine: "feynman" })).toBe("debugger");
+    expect(pick(60, { openErrors: 1, lastEngine: "debugger" })).toBe("feynman");
+    const [a, b] = chooseMethods({ score: 60, sessions: 2, openErrors: 1, lastEngine: "feynman" });
+    expect(a.engine).not.toBe(b.engine);
+  });
+});
+
+describe("buildStudyPlan", () => {
+  it("sin temas no propone nada", () => {
+    expect(plan({ cardsDue: 3 })).toEqual([]);
+  });
+
+  it("ordena: prueba cercana, sesión abierta, tarjetas", () => {
+    const steps = plan({
+      topics: [topic("a"), topic("b")],
+      activeSessions: [session("s1", { status: "active", topic_ids: ["a"], started_at: RECENT })],
+      cardsDue: 6,
+      daysToDeadline: 1,
+    });
+    expect(steps.map((s) => s.title)).toEqual(["Tu prueba es mañana", "Tema a", "Repasa 6 tarjetas"]);
+  });
+
+  it("una prueba lejana no desplaza el resto", () => {
+    expect(plan({ topics: [topic("a")], daysToDeadline: 20 })[0].title).toBe("Tema a");
+  });
+
+  it("pone primero el tema con errores o por repasar y al final los de ejemplo", () => {
+    const steps = plan({
+      topics: [
+        topic("demo", { is_demo: true }),
+        topic("bien"),
+        topic("nuevo"),
+        topic("errores"),
+        topic("vencido"),
+      ],
+      mastery: [
+        mastery("bien", { mastery_score: 90 }),
+        mastery("errores", { mastery_score: 70 }),
+        mastery("vencido", { mastery_score: 40, next_review_at: "2026-12-20T12:00:00.000Z" }),
+      ],
+      errors: [errorPattern("e1", "errores")],
+    });
+    expect(steps.map((s) => s.title)).toEqual(["Tema vencido", "Tema errores", "Tema nuevo"]);
+    expect(steps[1]).toMatchObject({ kind: "train", engine: "debugger", topicIds: ["errores"] });
+  });
+
+  it("no propone dos veces el tema que ya tiene una sesión abierta", () => {
+    const steps = plan({
+      topics: [topic("a")],
+      activeSessions: [session("s1", { status: "active", topic_ids: ["a"], started_at: RECENT })],
+    });
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ kind: "link", href: "/sessions/s1", sessionId: "s1", cta: "Continuar" });
+  });
+
+  it("una sesión a medias de hace una semana no se roba el primer lugar", () => {
+    const steps = plan({
+      topics: [topic("a")],
+      activeSessions: [
+        session("s1", { status: "active", topic_ids: ["a"], started_at: "2026-12-16T12:00:00.000Z" }),
+      ],
+    });
+    expect(steps[0]).toMatchObject({ kind: "train", topicIds: ["a"] });
+  });
+
+  it("si acabas de hacer una prueba, no pide otro simulacro", () => {
+    const done = session("t1", { engine: "test_alternativas", topic_ids: ["a"], ended_at: RECENT });
+    const steps = plan({ topics: [topic("a")], completed: [done], daysToDeadline: 2 });
+    expect(steps[0].title).toBe("Tema a");
+  });
+});
+
+describe("sessionHref", () => {
+  it("lleva cada sesión a su pantalla", () => {
+    expect(sessionHref({ id: "x", engine: "debugger", status: "active" })).toBe("/sessions/x");
+    expect(sessionHref({ id: "x", engine: "debugger", status: "completed" })).toBe("/sessions/x/summary");
+    expect(sessionHref({ id: "x", engine: "test_desarrollo", status: "active" })).toBe("/tests/x/take");
+    expect(sessionHref({ id: "x", engine: "test_alternativas", status: "completed" })).toBe("/tests/x/results");
+  });
+});

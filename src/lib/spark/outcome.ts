@@ -1,9 +1,12 @@
-// Lo que deja una sesión o una prueba al terminar: dominio actualizado,
-// errores registrados, tarjetas para repasar y la sesión cerrada. Lo usan
-// /api/sessions/[id]/complete y /api/tests/submit.
+// Lo que deja una sesión o una prueba al terminar: la sesión cerrada, el
+// resultado en su historial, el dominio actualizado, los errores registrados
+// y las tarjetas para repasar. Lo usan /api/sessions/[id]/complete y
+// /api/tests/submit.
 
 import {
+  appendTurn,
   completeSession,
+  getNextTurnIndex,
   insertFlashcards,
   recordErrorPatterns,
   setErrorPatternResolved,
@@ -13,9 +16,12 @@ import { scoreToQuality, sm2 } from "@/modules/spark/scheduler/sm2";
 import type {
   DetectedCard,
   DetectedError,
+  MasteryChange,
+  ScorePayload,
   SparkLearningSession,
   SparkMasteryState,
   SparkTopic,
+  TestResultPayload,
 } from "@/modules/spark/types";
 
 type Client = Awaited<
@@ -26,9 +32,8 @@ export interface LearningOutcome {
   session: SparkLearningSession;
   topics: SparkTopic[];
   mastery: SparkMasteryState[];
-  /** Entero 0–100. */
-  score: number;
-  feedback: string;
+  /** El resultado tal como se verá después: nota, comentario y detalle. */
+  result: ScorePayload | TestResultPayload;
   errors: DetectedError[];
   cards: DetectedCard[];
   /** Errores guardados que el usuario demostró haber superado. */
@@ -44,17 +49,40 @@ export function resolveTopicId(title: string | null, topics: SparkTopic[]): stri
   return (match ?? topics[0])?.id ?? null;
 }
 
+/** El dominio de un tema es el promedio de las notas de sus sesiones. */
+export function masteryChanges(
+  topics: SparkTopic[],
+  mastery: SparkMasteryState[],
+  score: number,
+): MasteryChange[] {
+  return topics.map((topic) => {
+    const previous = mastery.find((m) => m.topic_id === topic.id);
+    const sessions = previous?.total_sessions ?? 0;
+    const current = previous?.mastery_score ?? 0;
+    return {
+      topic_id: topic.id,
+      before: sessions > 0 ? current : null,
+      after: Math.round((current * sessions + score) / (sessions + 1)),
+    };
+  });
+}
+
+/**
+ * Cierra la sesión y guarda lo aprendido. Devuelve false si ya estaba
+ * cerrada: cerrar primero hace que un reintento o un doble toque no sume dos
+ * veces la misma sesión.
+ */
 export async function saveLearningOutcome(
   db: Client,
   userId: string,
   outcome: LearningOutcome,
-): Promise<void> {
-  const { session, topics, mastery, score, feedback, errors, cards } = outcome;
-  const overcome = outcome.overcomeIds ?? [];
-  const quality = scoreToQuality(score);
-  const masteryByTopic = new Map(mastery.map((m) => [m.topic_id, m]));
-  const now = new Date().toISOString();
+): Promise<boolean> {
+  const { session, topics, mastery, errors, cards } = outcome;
+  const { score, feedback } = outcome.result;
+  if (!(await completeSession(db, session.id, score, feedback))) return false;
 
+  const changes = masteryChanges(topics, mastery, score);
+  const now = new Date().toISOString();
   const errorRows = errors.map((e) => ({
     topic_id: resolveTopicId(e.topic, topics),
     error_type: e.type,
@@ -70,51 +98,61 @@ export async function saveLearningOutcome(
   }));
 
   // Un tema pudo borrarse a mitad de la sesión: solo cuentan los que existen.
-  const updates = topics.map((topic) => async () => {
-    const previous = masteryByTopic.get(topic.id);
+  const updates = changes.map(async ({ topic_id, after }) => {
+    const previous = mastery.find((m) => m.topic_id === topic_id);
     const next = sm2({
       ease_factor: previous?.ease_factor ?? 2.5,
       interval_days: previous?.interval_days ?? 1,
       repetitions: previous?.repetitions ?? 0,
-      quality,
+      quality: scoreToQuality(score),
     });
-    const sessions = previous?.total_sessions ?? 0;
-    const newErrors = errorRows.filter((e) => e.topic_id === topic.id).length;
     await upsertMasteryState(db, {
       user_id: userId,
-      topic_id: topic.id,
-      mastery_score: Math.round(
-        ((previous?.mastery_score ?? 0) * sessions + score) / (sessions + 1),
-      ),
+      topic_id,
+      mastery_score: after,
       ease_factor: next.ease_factor,
       interval_days: next.interval_days,
       repetitions: next.repetitions,
       last_reviewed_at: now,
       next_review_at: next.next_review_at.toISOString(),
-      total_errors: (previous?.total_errors ?? 0) + newErrors,
-      total_sessions: sessions + 1,
+      total_errors:
+        (previous?.total_errors ?? 0) + errorRows.filter((e) => e.topic_id === topic_id).length,
+      total_sessions: (previous?.total_sessions ?? 0) + 1,
     });
   });
 
+  const saveResult = async () =>
+    appendTurn(db, {
+      session_id: session.id,
+      role: "assistant",
+      content: feedback || `Resultado: ${score}/100`,
+      payload: { ...outcome.result, errors, mastery: changes },
+      turn_index: await getNextTurnIndex(db, session.id),
+    });
+
+  // Primero se marcan los superados y luego los nuevos: si uno reaparece en
+  // la misma sesión, queda abierto.
+  const saveErrors = async () => {
+    for (const id of outcome.overcomeIds ?? []) {
+      await setErrorPatternResolved(db, userId, id, true);
+    }
+    await recordErrorPatterns(db, userId, errorRows);
+  };
+
   // Cada parte se guarda por separado: si una falla, no arrastra al resto.
   const results = await Promise.allSettled([
-    ...updates.map((run) => run()),
-    // Primero se marcan los superados y luego los nuevos: si uno reaparece en
-    // la misma sesión, queda abierto.
-    (async () => {
-      for (const id of overcome) await setErrorPatternResolved(db, userId, id, true);
-      await recordErrorPatterns(db, userId, errorRows);
-    })(),
+    saveResult(),
+    ...updates,
+    saveErrors(),
     insertFlashcards(db, userId, cardRows),
   ]);
-  for (const result of results) {
-    if (result.status === "rejected") {
+  for (const part of results) {
+    if (part.status === "rejected") {
       console.error("[outcome] no se pudo guardar una parte del resultado", {
         sessionId: session.id,
-        reason: result.reason,
+        reason: part.reason,
       });
     }
   }
-
-  await completeSession(db, session.id, score, feedback);
+  return true;
 }

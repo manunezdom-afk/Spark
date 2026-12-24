@@ -37,7 +37,7 @@ export interface TestQuestionResult {
   score: number;             // 0-100
   feedback: string;
   correct_answer?: string;   // for alternativas: text of correct option
-  user_answer?: string;      // for alternativas: text of the chosen option
+  user_answer?: string;      // la opción elegida o lo que se escribió
 }
 
 export interface TestResult {
@@ -382,6 +382,9 @@ export interface TestResultPayload {
   score: number;
   question_results: TestQuestionResult[];
   feedback: string;
+  /** Igual que en ScorePayload. */
+  errors?: DetectedError[];
+  mastery?: MasteryChange[];
 }
 
 export interface FlashcardPayload {
@@ -430,6 +433,17 @@ export interface ScorePayload {
   score: number;
   breakdown: { criterion: string; value: number }[];
   feedback: string;
+  /** Lo que dejó esta sesión. Las anteriores a dic-2026 no lo traen. */
+  errors?: DetectedError[];
+  mastery?: MasteryChange[];
+}
+
+/** Cómo movió una sesión el dominio de un tema. */
+export interface MasteryChange {
+  topic_id: string;
+  /** null = era la primera vez que lo entrenaba. */
+  before: number | null;
+  after: number;
 }
 
 /** Un hueco detectado en una sesión o prueba, listo para guardarse. */
@@ -502,8 +516,7 @@ export interface TopicMaterial {
   title: string;
   date: string | null;
   parent_id: string | null;    // null = top-level apunte; otherwise a subapunte
-  block_count: number;         // number of useful blocks (concepto/def/resumen…)
-  extraction_count: number;    // AI-extracted concepts/summaries
+  word_count: number;          // 0 = apunte sin nada escrito
   has_children: boolean;       // tells the UI whether to show a "incluir subpáginas" hint
 }
 

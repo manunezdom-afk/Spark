@@ -10,8 +10,6 @@ import {
   getErrorPatterns,
   checkRateLimit,
   incrementRateLimit,
-  appendTurn,
-  getNextTurnIndex,
 } from "@/lib/spark/queries";
 import { saveLearningOutcome } from "@/lib/spark/outcome";
 import { emptyUserContext } from "@/lib/spark/user-context";
@@ -91,24 +89,18 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
   await incrementRateLimit(db, user.id);
 
   try {
-    // El detalle de la nota va primero: sin él, el resumen quedaría vacío.
-    await appendTurn(db, {
-      session_id: sessionId,
-      role: "assistant",
-      content: evaluation.score.feedback,
-      payload: evaluation.score,
-      turn_index: await getNextTurnIndex(db, sessionId),
-    });
-    await saveLearningOutcome(db, user.id, {
+    const saved = await saveLearningOutcome(db, user.id, {
       session,
       topics,
       mastery,
-      score: evaluation.score.score,
-      feedback: evaluation.score.feedback,
+      result: evaluation.score,
       errors: evaluation.errors,
       cards: evaluation.cards,
       overcomeIds: evaluation.overcome.flatMap((n) => errors[n - 1]?.id ?? []),
     });
+    if (!saved) {
+      return NextResponse.json({ error: "La sesión ya finalizó" }, { status: 409 });
+    }
   } catch (err) {
     console.error("[complete] no se pudo guardar el resultado", { sessionId, err });
     return NextResponse.json(

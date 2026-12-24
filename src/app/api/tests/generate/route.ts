@@ -18,6 +18,7 @@ import {
   buildVerdaderoFalsoGenerationPrompt,
 } from '@/lib/spark/test-prompts';
 import { extractJsonPayload } from '@/lib/streaming/sse';
+import { getUserTimeZone } from '@/lib/time/user-zone';
 
 import type { TestType, TestQuestionsPayload, LearningEngine } from '@/modules/spark/types';
 
@@ -111,7 +112,7 @@ export async function POST(request: NextRequest) {
       feedback: null,
       errors_found: [],
       nearest_deadline: null,
-      days_to_deadline: await getDaysToNearestDeadline(db, user.id),
+      days_to_deadline: await getDaysToNearestDeadline(db, user.id, await getUserTimeZone()),
     });
 
     const payload: TestQuestionsPayload = {

@@ -1,126 +1,58 @@
 import { NextResponse } from "next/server";
 
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { getKairosSnapshot } from "@/lib/spark/kairos-bridge";
+import { planKairosSync, type LinkedTopic } from "@/lib/spark/kairos-sync";
+import { createTopic, deleteTopics, getSessions, updateTopic } from "@/lib/spark/queries";
 import { clearDemoData } from "@/lib/spark/seed-demo";
-import {
-  getKairosSnapshot,
-  type KairosSession,
-  type KairosSubject,
-} from "@/lib/spark/kairos-bridge";
 
 /**
- * Sincroniza topics de Spark con el snapshot de Kairos del usuario.
- *
- * Tres acciones:
- *   - INSERT: subjects nuevos en Kairos crean topics nuevos en Spark.
- *   - UPDATE: si los source_note_ids del subject cambiaron, se actualizan.
- *   - DELETE: topics con `kairos_subject_id` que ya no existe en el
- *     snapshot se borran como huérfanos (junto con sus mastery_states).
- *
- * Nota sobre snapshot vacío: si `getKairosSnapshot` devuelve null,
- * el usuario nunca tuvo Kairos sincronizado a Supabase — no tocamos
- * nada. Pero si el snapshot existe y tiene subjects: [], significa
- * que el usuario VACIÓ Kairos, y los topics existentes con
- * kairos_subject_id deben limpiarse.
+ * Pone los temas de Spark al día con las materias de Kairos: agrega las
+ * nuevas, actualiza sus apuntes y oculta las archivadas.
  */
 export async function POST() {
   const db = await getSupabaseServerClient();
-  const {
-    data: { user },
-  } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
+  const nothing = { created: 0, updated: 0 };
   const snapshot = await getKairosSnapshot(db, user.id);
+  if (!snapshot) return NextResponse.json(nothing);
 
-  // Sin snapshot: el usuario nunca conectó Kairos vía Supabase. No
-  // tocamos topics existentes (podrían venir de imports manuales
-  // anteriores que ahora son "huérfanos legítimos" para el usuario).
-  if (!snapshot) return NextResponse.json({ created: 0, updated: 0, deleted: 0 });
-
-  const kairosSubjects = (snapshot.subjects ?? []).filter(
-    (s: KairosSubject) => !s.archived && !s.demo,
-  );
-
-  // Cargar todos los topics existentes anclados a Kairos para este user
-  const { data: existingTopics } = await db
+  const { data } = await db
     .from("spark_topics")
-    .select("id, kairos_subject_id, source_note_ids")
+    .select("id, kairos_subject_id, source_note_ids, is_archived")
     .eq("user_id", user.id)
-    .not("kairos_subject_id", "is", null);
+    .not("kairos_subject_id", "is", null)
+    .order("created_at", { ascending: true });
+  const linked = (data ?? []) as LinkedTopic[];
+  const sessions = linked.length ? await getSessions(db, user.id) : [];
+  const plan = planKairosSync(snapshot, linked, new Set(sessions.flatMap((s) => s.topic_ids)));
+  if (!plan) return NextResponse.json(nothing);
 
-  const existingBySubjectId = new Map(
-    (existingTopics ?? []).map((t) => [t.kairos_subject_id as string, t]),
-  );
-
-  let created = 0;
-  let updated = 0;
-  let deleted = 0;
-
-  // INSERT/UPDATE
-  for (const subject of kairosSubjects) {
-    const sessions = (snapshot.sessions ?? []).filter(
-      (sess: KairosSession) =>
-        sess.subjectId === subject.id && !sess.parentSessionId,
-    );
-    const sessionIds = sessions.map((s: KairosSession) => s.id);
-
-    const existing = existingBySubjectId.get(subject.id);
-
-    if (!existing) {
-      if (created === 0 && updated === 0) {
-        await clearDemoData(db, user.id).catch(() => {});
-      }
-      await db.from("spark_topics").insert({
-        user_id: user.id,
+  try {
+    for (const { subject, noteIds } of plan.create) {
+      await createTopic(db, user.id, {
         title: subject.name,
-        summary: subject.professor ? `Materia con ${subject.professor}` : null,
         category: subject.term ?? null,
-        tags: [subject.name.toLowerCase().replace(/\s+/g, "-")],
-        source_note_ids: sessionIds,
+        source_note_ids: noteIds,
         kairos_subject_id: subject.id,
         kairos_color: subject.color ?? null,
       });
-      created++;
-    } else {
-      // Update source_note_ids cuando cambian las sessions de Kairos
-      const current = [...(existing.source_note_ids ?? [])].sort().join(",");
-      const next = [...sessionIds].sort().join(",");
-      if (current !== next) {
-        await db
-          .from("spark_topics")
-          .update({
-            source_note_ids: sessionIds,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", existing.id);
-        updated++;
-      }
     }
+    if (plan.create.length) await clearDemoData(db, user.id, { keepTrained: true });
+    for (const { id, patch } of plan.update) await updateTopic(db, id, patch);
+    for (const id of plan.unlink) {
+      await updateTopic(db, id, { kairos_subject_id: null, kairos_color: null, source_note_ids: [] });
+    }
+    await deleteTopics(db, user.id, plan.remove.map((id) => ({ id, kairos_subject_id: null })));
+  } catch (err) {
+    console.error("[kairos/sync]", err);
+    return NextResponse.json({ error: "No pude sincronizar con Kairos." }, { status: 500 });
   }
 
-  // DELETE huérfanos: topics cuyo kairos_subject_id ya no existe en
-  // el snapshot. Esto ocurre cuando el usuario borra una materia (o
-  // todas) en Kairos. Sin esta limpieza, Spark queda mostrando
-  // topics fantasma con badge "KAIROS" que no apuntan a nada.
-  const currentSubjectIds = new Set(kairosSubjects.map((s: KairosSubject) => s.id));
-  const orphanTopics = (existingTopics ?? []).filter(
-    (t) => !currentSubjectIds.has(t.kairos_subject_id as string),
-  );
-  if (orphanTopics.length > 0) {
-    const orphanIds = orphanTopics.map((t) => t.id);
-    // mastery_states no tienen ON DELETE CASCADE — borrar explícito
-    await db
-      .from("spark_mastery_states")
-      .delete()
-      .eq("user_id", user.id)
-      .in("topic_id", orphanIds);
-    await db
-      .from("spark_topics")
-      .delete()
-      .eq("user_id", user.id)
-      .in("id", orphanIds);
-    deleted = orphanTopics.length;
-  }
-
-  return NextResponse.json({ created, updated, deleted });
+  return NextResponse.json({
+    created: plan.create.length,
+    updated: plan.update.length + plan.unlink.length + plan.remove.length,
+  });
 }

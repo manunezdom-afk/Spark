@@ -12,7 +12,7 @@ export async function DELETE(
     data: { user },
   } = await db.auth.getUser();
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
   }
 
   const session = await getSession(db, id);

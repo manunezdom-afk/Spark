@@ -9,16 +9,16 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   const { id } = await params;
   const db = await getSupabaseServerClient();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
   const { quality } = (await request.json()) as { quality?: number };
   if (typeof quality !== "number" || quality < 0 || quality > 5) {
-    return NextResponse.json({ error: "quality 0–5 requerido" }, { status: 400 });
+    return NextResponse.json({ error: "Falta decir cómo te fue con la tarjeta." }, { status: 400 });
   }
 
   const card = await getFlashcard(db, id);
   if (!card || card.user_id !== user.id) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ error: "No lo encontré. Puede que ya se haya borrado." }, { status: 404 });
   }
 
   const sm = sm2({

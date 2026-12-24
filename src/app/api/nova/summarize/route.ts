@@ -11,6 +11,8 @@ import {
 } from "@/lib/spark/queries";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 
+import { clipMaterial } from "@/modules/spark/material";
+
 interface RequestBody {
   topicId?: string;
   /** "summary" | "explain" | "weakpoints" */
@@ -38,7 +40,7 @@ Reglas:
 
   weakpoints: `Eres Nova diagnosticando puntos débiles para Spark.
 
-Revisa el material y la maestría del usuario, y devuelve:
+Revisa el material y el dominio del usuario, y devuelve:
 - 2 a 4 puntos donde el usuario probablemente tenga huecos (basado en el material y/o errores conocidos).
 - Para cada punto, una pregunta concreta que ataque ese hueco.
 - Cierra con qué método de Spark conviene usar (Preguntas guiadas / Cazar errores / Defender postura / Conectar temas / Caso real / Método Feynman / Prueba).
@@ -51,7 +53,7 @@ export async function POST(req: Request) {
   const {
     data: { user },
   } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
   let body: RequestBody;
   try {
@@ -84,12 +86,13 @@ export async function POST(req: Request) {
   ]);
   const m = mastery[0];
 
+  const material = clipMaterial(topic.summary);
   const lines: string[] = [
     `Tema: ${topic.title}`,
-    topic.summary ? `Resumen del tema: ${topic.summary}` : "",
+    material ? `Apuntes: ${material}` : "",
     topic.tags.length ? `Etiquetas: ${topic.tags.join(", ")}` : "",
     m
-      ? `Maestría actual: ${m.mastery_score}% — sesiones ${m.total_sessions}, errores ${m.total_errors}.`
+      ? `Dominio actual: ${m.mastery_score}% — sesiones ${m.total_sessions}, errores ${m.total_errors}.`
       : "Aún no hay sesiones registradas para este tema.",
     errors.length
       ? `Errores que se repiten: ${errors.map((e) => e.description).join("; ")}`

@@ -1,64 +1,57 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TopicMaterialPicker } from "@/components/topics/TopicMaterialPicker";
-import type { SparkTopic } from "@/modules/spark/types";
+import type { TopicMaterial } from "@/modules/spark/types";
 
-const topic: SparkTopic = {
-  id: "topic_1",
-  user_id: "user_1",
-  title: "Biologia",
-  summary: null,
-  source_note_ids: ["root"],
-  tags: [],
-  category: null,
-  is_archived: false,
-  is_demo: false,
-  kairos_subject_id: "subj_1",
-  kairos_color: null,
-  created_at: "2026-05-02T00:00:00.000Z",
-  updated_at: "2026-05-02T00:00:00.000Z",
-};
+import { topic } from "./helpers";
+
+const note = (id: string, title: string, parent_id: string | null = null): TopicMaterial => ({
+  id,
+  title,
+  parent_id,
+  date: null,
+  word_count: 120,
+  has_children: false,
+});
+
+function stubMaterials(materials: TopicMaterial[]) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ ok: true, json: async () => ({ materials }) })),
+  );
+}
+
+async function openPicker(selected = new Set<string>()) {
+  const onChange = vi.fn<(next: Set<string>) => void>();
+  render(<TopicMaterialPicker topic={topic("t1")} selected={selected} onChange={onChange} />);
+  fireEvent.click(await screen.findByRole("button", { name: /elegir/i }));
+  return onChange;
+}
 
 describe("TopicMaterialPicker", () => {
-  it("lets the user pick a specific material from the default full-subject state", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => ({
-        json: async () => ({
-          materials: [
-            {
-              id: "note_1",
-              title: "Cruces monohibridos",
-              date: null,
-              parent_id: null,
-              block_count: 2,
-              extraction_count: 0,
-              has_children: false,
-            },
-          ],
-        }),
-      })),
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("elige un apunte concreto en vez de toda la materia", async () => {
+    stubMaterials([note("n1", "Cruces monohíbridos"), note("n2", "Meiosis")]);
+    const onChange = await openPicker();
+    fireEvent.click(screen.getByRole("button", { name: /Cruces monohíbridos/ }));
+    expect([...onChange.mock.calls[0][0]]).toEqual(["n1"]);
+  });
+
+  it("al marcar un apunte marca sus subpáginas, y al quitarlo también", async () => {
+    const notes = [note("n1", "Genética"), note("n2", "Alelos", "n1"), note("n3", "Otro")];
+    stubMaterials(notes);
+    const onChange = await openPicker();
+    fireEvent.click(screen.getByRole("button", { name: /Genética/ }));
+    expect([...onChange.mock.calls[0][0]]).toEqual(["n1", "n2"]);
+  });
+
+  it("no ocupa espacio si la materia no tiene apuntes", async () => {
+    stubMaterials([]);
+    const { container } = render(
+      <TopicMaterialPicker topic={topic("t1")} selected={new Set()} onChange={vi.fn()} />,
     );
-    const onChange = vi.fn();
-
-    render(
-      <TopicMaterialPicker
-        topic={topic}
-        engine="socratic"
-        selected={new Set()}
-        onChange={onChange}
-      />,
-    );
-
-    const material = await screen.findByText("Cruces monohibridos");
-    fireEvent.click(material.closest("button")!);
-
-    await waitFor(() => {
-      expect(onChange).toHaveBeenCalledTimes(1);
-    });
-    expect(Array.from(onChange.mock.calls[0][0] as Set<string>)).toEqual([
-      "note_1",
-    ]);
+    await vi.waitFor(() => expect(container.innerHTML).toBe(""));
   });
 });

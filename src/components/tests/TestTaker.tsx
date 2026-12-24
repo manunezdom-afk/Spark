@@ -1,460 +1,242 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ChevronLeft,
-  ChevronRight,
-  ListChecks,
-  Send,
-  Timer,
-  Hourglass,
-  Play,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, Loader2, Timer, X } from "lucide-react";
+import { toast } from "sonner";
+
+import { cn } from "@/lib/utils/cn";
+import { hexToRgba } from "@/lib/utils/color";
+import { errorMessage, postJson } from "@/lib/utils/request";
 
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils/cn";
-import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+
 import { getEngineTheme } from "@/modules/spark/engines/themes";
+import type { TestQuestion, TestType } from "@/modules/spark/types";
 
-import type { TestQuestion, TestAnswer, TestType } from "@/modules/spark/types";
+import { QuestionInput } from "./QuestionInput";
+import { isAnswered, TEST_TYPES } from "./test-types";
+import { useTestDraft } from "./useTestDraft";
 
-interface TestTakerProps {
-  sessionId: string;
-  testType: TestType;
-  questions: TestQuestion[];
-  topicTitles: string[];
-}
-
-/**
- * Test runner: it's already an evaluation experience (not a chat). This
- * version reinforces that with:
- *   - exam-style header with engine theme
- *   - prominent "Pregunta X / Y" + topic badge
- *   - optional countdown timer (off by default — user toggles)
- *   - keyboard navigation (← →) and Enter-to-submit on last question
- *   - bottom navigator dots + sticky submit when all answered
- *
- * Backend untouched — we still POST to /api/tests/submit.
- */
+/** Una prueba en curso. El reloj es opcional y nunca envía por su cuenta. */
 export function TestTaker({
   sessionId,
   testType,
   questions,
   topicTitles,
-}: TestTakerProps) {
+}: {
+  sessionId: string;
+  testType: TestType;
+  questions: TestQuestion[];
+  topicTitles: string[];
+}) {
   const router = useRouter();
-  const theme = getEngineTheme(
-    testType === "desarrollo" ? "test_desarrollo" : "test_alternativas",
-  );
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState<Map<number, TestAnswer>>(new Map());
+  const theme = getEngineTheme(testType === "desarrollo" ? "test_desarrollo" : "test_alternativas");
+  const info = TEST_TYPES[testType];
+  const { answers, endsAt, answer, setEndsAt, clear } = useTestDraft(sessionId);
+  const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
-  // Default the timer ON so the test feels like an actual exam.
-  // The user can pause or reset it from the header.
-  const [timer, setTimer] = useState<{ enabled: boolean; secondsLeft: number; paused: boolean }>(
-    { enabled: true, secondsLeft: questions.length * 90, paused: false },
-  );
-  const submittedRef = useRef(false);
+  const [confirming, setConfirming] = useState(false);
+  const secondsLeft = useSecondsLeft(endsAt);
 
-  const current = questions[currentIndex];
   const total = questions.length;
-  const answered = answers.size;
-  const currentAnswer = answers.get(current.id);
-  const isLastQuestion = currentIndex === total - 1;
-  const allAnswered = answered === total;
+  const question = questions[index];
+  const missing = questions.filter((q) => !isAnswered(answers[q.id])).length;
+  const isLast = index === total - 1;
 
-  function setAlternativaAnswer(questionId: number, index: number) {
-    setAnswers((prev) =>
-      new Map(prev).set(questionId, { question_id: questionId, selected_index: index }),
-    );
-  }
-
-  function setDesarrolloAnswer(questionId: number, text: string) {
-    setAnswers((prev) =>
-      new Map(prev).set(questionId, { question_id: questionId, text_answer: text }),
-    );
-  }
-
-  function goTo(index: number) {
-    setCurrentIndex(Math.max(0, Math.min(total - 1, index)));
-  }
-
-  // Keyboard navigation
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      const target = e.target as HTMLElement;
-      const inField =
-        target.tagName === "TEXTAREA" || target.tagName === "INPUT";
-      if (e.key === "ArrowLeft" && !inField) {
-        setCurrentIndex((i) => Math.max(0, i - 1));
-      } else if (e.key === "ArrowRight" && !inField) {
-        setCurrentIndex((i) => Math.min(total - 1, i + 1));
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [total]);
-
-  // Timer countdown
-  useEffect(() => {
-    if (!timer.enabled || timer.paused) return;
-    const id = window.setInterval(() => {
-      setTimer((prev) => {
-        if (!prev.enabled || prev.paused) return prev;
-        const next = Math.max(0, prev.secondsLeft - 1);
-        if (next === 0 && !submittedRef.current) {
-          submittedRef.current = true;
-          // Auto-submit when timer hits 0
-          window.setTimeout(() => onSubmit(true), 0);
-        }
-        return { ...prev, secondsLeft: next };
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timer.enabled, timer.paused]);
-
-  async function onSubmit(skipConfirm = false) {
-    if (submittedRef.current && !skipConfirm) return;
-    if (!skipConfirm && !allAnswered) {
-      const unanswered = total - answered;
-      const ok = window.confirm(
-        `Tienes ${unanswered} pregunta${unanswered !== 1 ? "s" : ""} sin responder. ¿Enviar de todos modos?`,
-      );
-      if (!ok) return;
-    }
-
+  const submit = async () => {
+    setConfirming(false);
+    setEndsAt(null);
     setBusy(true);
-    submittedRef.current = true;
     try {
-      const answersArray: TestAnswer[] = questions.map(
-        (q) => answers.get(q.id) ?? { question_id: q.id },
-      );
-
-      const res = await fetch("/api/tests/submit", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ session_id: sessionId, answers: answersArray }),
+      await postJson("/api/tests/submit", {
+        session_id: sessionId,
+        answers: questions.map((q) => answers[q.id] ?? { question_id: q.id }),
       });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Error enviando prueba");
-      router.push(`/tests/${sessionId}/results`);
+      clear();
+      router.replace(`/tests/${sessionId}/results`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error");
       setBusy(false);
-      submittedRef.current = false;
+      toast.error(errorMessage(err));
     }
-  }
-
-  const timerLabel = useMemo(() => {
-    const m = Math.floor(timer.secondsLeft / 60).toString().padStart(2, "0");
-    const s = (timer.secondsLeft % 60).toString().padStart(2, "0");
-    return `${m}:${s}`;
-  }, [timer.secondsLeft]);
+  };
+  const requestSubmit = () => (missing > 0 ? setConfirming(true) : void submit());
 
   return (
     <div
-      className="min-h-screen flex flex-col"
-      style={{ "--engine-accent": theme.accent } as React.CSSProperties}
+      className="relative flex min-h-dvh flex-col"
+      style={{ "--engine-accent": theme.accent } as CSSProperties}
     >
-      <header
-        className="sticky top-0 z-30 border-b border-black/[0.06] bg-background/85 backdrop-blur-xl"
-      >
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{ background: theme.headerGradient, opacity: 0.7 }}
-          aria-hidden
-        />
-        <div className="relative max-w-3xl mx-auto px-5 md:px-8 h-16 flex items-center justify-between gap-3">
-          <button
-            onClick={() => router.push("/dashboard")}
-            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-background/85 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 w-full max-w-3xl items-center gap-3 px-4 md:px-8">
+          <Link
+            href="/dashboard"
+            aria-label="Salir. Tus respuestas quedan guardadas en este dispositivo."
+            className="-ml-1 inline-flex items-center gap-1 rounded-full py-2 pr-2 text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink"
           >
-            <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
-            Salir
-          </button>
-          <div className="flex items-center gap-2 min-w-0">
-            <ListChecks
-              className="w-4 h-4 shrink-0"
-              strokeWidth={1.5}
-              style={{ color: theme.accent }}
-            />
-            <div className="flex flex-col leading-tight min-w-0">
-              <span
-                className="text-[12px] font-medium leading-none"
-                style={{ color: theme.accent }}
-              >
-                Prueba {testType === "alternativas" ? "de alternativas" : testType === "desarrollo" ? "de desarrollo" : "de verdadero/falso"}
-              </span>
-              <span className="text-[12px] text-muted-foreground truncate">
-                {topicTitles.join(" · ")}
-              </span>
-            </div>
+            <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+            <span className="hidden sm:inline">Salir</span>
+          </Link>
+          <span
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-soft"
+            style={{ background: theme.coachGradient }}
+          >
+            <info.Icon className="h-4 w-4" strokeWidth={1.5} />
+          </span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <h1 className="truncate text-[14px] font-semibold text-ink">{info.title}</h1>
+            <p className="truncate text-[12px] text-ink-secondary">{topicTitles.join(" · ")}</p>
           </div>
-          <div className="flex items-center gap-2">
-            {timer.enabled ? (
-              <button
-                onClick={() => setTimer((t) => ({ ...t, paused: !t.paused }))}
-                className={cn(
-                  "inline-flex items-center gap-1 px-2.5 h-7 rounded-full font-mono text-[11px] tabular-nums border bg-white/85",
-                  timer.secondsLeft < 60 && "text-rose-700 border-rose-300",
-                )}
-                style={{
-                  borderColor: timer.secondsLeft < 60 ? undefined : hexToRgba(theme.accent, 0.32),
-                  color: timer.secondsLeft < 60 ? undefined : theme.accent,
-                }}
-              >
-                {timer.paused ? (
-                  <Play className="w-3 h-3" strokeWidth={1.5} />
-                ) : (
-                  <Hourglass className="w-3 h-3" strokeWidth={1.5} />
-                )}
-                {timerLabel}
-              </button>
-            ) : (
-              <button
-                onClick={() =>
-                  setTimer({ enabled: true, secondsLeft: questions.length * 90, paused: false })
-                }
-                className="font-medium inline-flex items-center gap-1 px-2.5 h-7 rounded-full text-[11px] border bg-white/85 text-muted-foreground hover:text-foreground"
-                title="Activar temporizador (90s por pregunta)"
-              >
-                <Timer className="w-3 h-3" strokeWidth={1.5} />
-                Cronometrar
-              </button>
-            )}
-          </div>
+          {secondsLeft === null ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setEndsAt(Date.now() + total * info.secondsPerQuestion * 1000)}
+            >
+              <Timer className="h-4 w-4" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Poner reloj</span>
+              <span className="sr-only sm:hidden">Poner reloj</span>
+            </Button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEndsAt(null)}
+              aria-label="Quitar el reloj"
+              title="Quitar el reloj"
+              className={cn(
+                "inline-flex h-9 items-center gap-1.5 rounded-full border bg-white px-3 text-[14px] font-semibold",
+                secondsLeft < 60 ? "border-rose-300 text-rose-700" : "border-black/[0.10] text-ink",
+              )}
+            >
+              <Timer className="h-4 w-4" strokeWidth={1.5} />
+              {clock(secondsLeft)}
+              <X className="h-3.5 w-3.5 text-ink-tertiary" strokeWidth={1.5} />
+            </button>
+          )}
         </div>
-        <div className="max-w-3xl mx-auto px-5 md:px-8 pb-3">
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="font-medium text-[11px] text-muted-foreground">
-              Pregunta {currentIndex + 1} / {total}
-            </span>
-            <span className="font-medium text-[11px] text-muted-foreground">
-              {answered} / {total} respondidas
-            </span>
-          </div>
+        <div className="h-1" style={{ background: hexToRgba(theme.accent, 0.14) }}>
           <div
-            className="h-1 rounded-full overflow-hidden"
-            style={{ background: hexToRgba(theme.accent, 0.10) }}
-          >
-            <div
-              className="h-full rounded-full transition-[width] duration-500"
-              style={{
-                width: `${(answered / total) * 100}%`,
-                background: theme.coachGradient,
-              }}
-            />
-          </div>
+            className="h-full rounded-r-full transition-[width] duration-500"
+            style={{ width: `${((total - missing) / total) * 100}%`, background: theme.coachGradient }}
+          />
         </div>
       </header>
 
-      <main className="flex-1 px-5 md:px-8 py-8">
-        <div className="max-w-2xl mx-auto">
+      {busy ? (
+        <main className="flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
+          <Loader2 className="h-9 w-9 animate-spin" strokeWidth={1.5} style={{ color: theme.accent }} />
+          <p className="text-[18px] font-semibold tracking-tight text-ink">
+            {testType === "desarrollo" ? "Nova está leyendo tus respuestas…" : "Corrigiendo tu prueba…"}
+          </p>
+        </main>
+      ) : (
+        <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pt-10">
           <article
-            className="rounded-3xl border bg-white/85 backdrop-blur-sm p-7 md:p-9 shadow-soft"
-            style={{
-              borderColor: hexToRgba(theme.accent, 0.18),
-            }}
+            key={question.id}
+            className="engine-card-rise rounded-3xl border bg-white/90 p-5 shadow-soft md:p-9"
+            style={{ borderColor: hexToRgba(theme.accent, 0.2) }}
           >
-            <div className="flex items-center justify-between mb-6">
-              <span
-                className="inline-flex items-center justify-center w-9 h-9 rounded-xl font-mono text-[12px] font-semibold"
-                style={{
-                  background: hexToRgba(theme.accent, 0.12),
-                  color: theme.accent,
-                  border: `1px solid ${hexToRgba(theme.accent, 0.28)}`,
-                }}
-              >
-                {currentIndex + 1}
-              </span>
-              {currentAnswer !== undefined && (
-                <span className="text-[10px] font-medium text-emerald-600 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full">
-                  Respondida
-                </span>
-              )}
-            </div>
-
-            <p className="text-[18px] font-medium leading-relaxed text-foreground mb-7">
-              {current.text}
+            <p className="text-[14px] font-semibold" style={{ color: theme.ink }}>
+              Pregunta {index + 1} de {total}
             </p>
-
-            {testType === "alternativas" && current.options && (
-              <div className="flex flex-col gap-2">
-                {current.options.map((opt, i) => {
-                  const isSelected = currentAnswer?.selected_index === i;
-                  const letter = String.fromCharCode(65 + i);
-                  return (
-                    <button
-                      key={i}
-                      onClick={() => setAlternativaAnswer(current.id, i)}
-                      className={cn(
-                        "text-left flex gap-3 px-4 py-3 rounded-xl border text-[14px] font-medium transition-all",
-                        isSelected
-                          ? "text-foreground"
-                          : "border-black/[0.08] bg-white/60 text-foreground/80 hover:bg-white hover:border-black/[0.15]",
-                      )}
-                      style={
-                        isSelected
-                          ? {
-                              borderColor: theme.accent,
-                              background: hexToRgba(theme.accent, 0.06),
-                            }
-                          : undefined
-                      }
-                    >
-                      <span
-                        className="inline-flex items-center justify-center w-7 h-7 rounded-md text-[13px] font-semibold shrink-0"
-                        style={
-                          isSelected
-                            ? {
-                                background: theme.accent,
-                                color: "white",
-                              }
-                            : {
-                                background: "rgba(0,0,0,0.05)",
-                                color: "rgb(40 40 40 / 0.7)",
-                              }
-                        }
-                      >
-                        {letter}
-                      </span>
-                      <span className="flex-1">{opt.replace(/^[A-D]\.\s*/, "")}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {testType === "verdadero_falso" && current.options && (
-              <div className="grid grid-cols-2 gap-3">
-                {current.options.map((opt, i) => {
-                  const isSelected = currentAnswer?.selected_index === i;
-                  const label = opt.replace(/^[A-Z]\.\s*/, "");
-                  return (
-                    <button
-                      key={i}
-                      onClick={() => setAlternativaAnswer(current.id, i)}
-                      className={cn(
-                        "px-5 py-5 rounded-xl border text-[16px] font-medium transition-all",
-                        isSelected
-                          ? "text-foreground"
-                          : "border-black/[0.08] bg-white/60 text-foreground/70 hover:bg-white hover:border-black/[0.15]",
-                      )}
-                      style={
-                        isSelected
-                          ? {
-                              borderColor: theme.accent,
-                              background: hexToRgba(theme.accent, 0.06),
-                              color: theme.accent,
-                            }
-                          : undefined
-                      }
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {testType === "desarrollo" && (
-              <Textarea
-                placeholder="Escribe tu respuesta aquí…"
-                value={currentAnswer?.text_answer ?? ""}
-                onChange={(e) => setDesarrolloAnswer(current.id, e.target.value)}
-                rows={8}
-                className="resize-none bg-white border-black/[0.08] text-sm leading-relaxed"
-              />
-            )}
+            <h2 className="mb-6 mt-2 text-[20px] font-semibold leading-snug tracking-tight text-ink md:text-[24px]">
+              {question.text}
+            </h2>
+            <QuestionInput
+              question={question}
+              testType={testType}
+              answer={answers[question.id]}
+              onAnswer={answer}
+            />
           </article>
 
-          <div className="flex items-center justify-between gap-3 mt-6">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => goTo(currentIndex - 1)}
-              disabled={currentIndex === 0}
-              className="gap-1 shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
+          <div className="mt-6 flex items-center justify-between gap-3">
+            <Button variant="ghost" onClick={() => setIndex(index - 1)} disabled={index === 0}>
+              <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
               Anterior
             </Button>
-
-            <div className="flex gap-1.5 flex-wrap justify-center flex-1">
-              {questions.map((q, i) => (
-                <button
-                  key={q.id}
-                  onClick={() => goTo(i)}
-                  title={`Pregunta ${i + 1}`}
-                  className={cn(
-                    "w-6 h-6 rounded-full text-[10px] font-semibold border transition-all",
-                    i === currentIndex
-                      ? "scale-110 text-white"
-                      : answers.has(q.id)
-                        ? "bg-emerald-100 border-emerald-300 text-emerald-700"
-                        : "bg-white/60 border-black/[0.10] text-muted-foreground hover:bg-white",
-                  )}
-                  style={
-                    i === currentIndex
-                      ? { background: theme.accent, borderColor: theme.accent }
-                      : undefined
-                  }
-                >
-                  {i + 1}
-                </button>
-              ))}
-            </div>
-
-            {isLastQuestion ? (
-              <Button
-                size="sm"
-                onClick={() => onSubmit(false)}
-                disabled={busy}
-                className="gap-1 shrink-0 text-white"
-                style={{ background: theme.coachGradient }}
-              >
-                {busy ? "Enviando…" : "Enviar"}
-                <Send className="w-3.5 h-3.5" strokeWidth={1.5} />
+            {isLast ? (
+              <Button variant="spark" onClick={requestSubmit}>
+                Enviar prueba
               </Button>
             ) : (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => goTo(currentIndex + 1)}
-                className="gap-1 shrink-0"
-              >
+              <Button onClick={() => setIndex(index + 1)}>
                 Siguiente
-                <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
+                <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
               </Button>
             )}
           </div>
 
-          {allAnswered && !isLastQuestion && (
-            <div className="mt-8 flex justify-center">
-              <Button
-                onClick={() => onSubmit(false)}
-                disabled={busy}
-                className="gap-2 shadow-soft text-white"
-                style={{ background: theme.coachGradient }}
-              >
-                {busy ? "Enviando prueba…" : "Enviar prueba"}
-                <Send className="w-3.5 h-3.5" strokeWidth={1.5} />
+          <nav aria-label="Ir a una pregunta" className="mt-8 flex flex-wrap justify-center gap-2">
+            {questions.map((q, i) => {
+              const done = isAnswered(answers[q.id]);
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => setIndex(i)}
+                  aria-label={`Pregunta ${i + 1}, ${done ? "respondida" : "sin responder"}`}
+                  aria-current={i === index ? "step" : undefined}
+                  className={cn(
+                    "h-9 w-9 rounded-full border text-[13px] font-semibold transition-colors",
+                    i === index
+                      ? "border-transparent bg-foreground text-background"
+                      : done
+                        ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                        : "border-black/[0.10] bg-white text-ink-secondary hover:border-black/[0.25]",
+                  )}
+                >
+                  {i + 1}
+                </button>
+              );
+            })}
+          </nav>
+          {missing === 0 && !isLast && (
+            <div className="mt-8 flex flex-col items-center gap-3 text-center">
+              <p className="text-[14px] text-ink-secondary">Ya respondiste todas.</p>
+              <Button variant="spark" size="lg" onClick={() => void submit()}>
+                Enviar prueba
               </Button>
             </div>
           )}
-        </div>
-      </main>
+        </main>
+      )}
+
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={missing === 1 ? "Te falta una pregunta" : `Te faltan ${missing} preguntas`}
+        description="Las que dejes en blanco cuentan como incorrectas."
+        confirmLabel="Enviar así"
+        onConfirm={() => void submit()}
+      />
+      <ConfirmDialog
+        open={secondsLeft === 0}
+        onOpenChange={(open) => !open && setEndsAt(null)}
+        title="Se acabó el tiempo"
+        description="Puedes enviar lo que tienes, o cancelar y seguir sin reloj."
+        confirmLabel="Enviar prueba"
+        onConfirm={() => void submit()}
+      />
     </div>
   );
 }
 
-function hexToRgba(hex: string, alpha: number) {
-  const value = hex.replace("#", "");
-  const r = parseInt(value.slice(0, 2), 16);
-  const g = parseInt(value.slice(2, 4), 16);
-  const b = parseInt(value.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+/** Segundos que faltan para `endsAt`; null si no hay reloj. */
+function useSecondsLeft(endsAt: number | null): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (endsAt === null) return;
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [endsAt]);
+  return endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000));
+}
+
+function clock(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }

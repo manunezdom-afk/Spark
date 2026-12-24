@@ -36,8 +36,9 @@ export const DialogContent = forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-5",
-        "rounded-[24px] bg-card text-card-foreground p-7",
+        "fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-5",
+        "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain",
+        "rounded-[24px] bg-card text-card-foreground p-5 sm:p-7",
         "border border-black/[0.06]",
         "shadow-[0_0_0_1px_rgba(255,255,255,0.5)_inset,0_30px_80px_rgba(0,0,0,0.18)]",
         "data-[state=open]:animate-in data-[state=closed]:animate-out",
@@ -72,7 +73,7 @@ export const DialogTitle = forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("text-[22px] font-light leading-tight tracking-tight text-foreground", className)}
+    className={cn("pr-8 text-[21px] font-semibold leading-tight tracking-tight text-ink", className)}
     {...props}
   />
 ));
@@ -84,7 +85,7 @@ export const DialogDescription = forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("text-[13px] text-muted-foreground leading-relaxed", className)}
+    className={cn("text-[15px] text-ink-secondary leading-relaxed", className)}
     {...props}
   />
 ));

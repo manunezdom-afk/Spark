@@ -23,11 +23,11 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
   const {
     data: { user },
   } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
   const topic = await getTopic(db, id);
   if (!topic || topic.user_id !== user.id) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json({ error: "No lo encontré. Puede que ya se haya borrado." }, { status: 404 });
   }
 
   const materials = await getTopicMaterials(

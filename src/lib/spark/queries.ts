@@ -117,7 +117,19 @@ export async function createTopic(
 export async function updateTopic(
   db: Client,
   topicId: string,
-  patch: Partial<Pick<SparkTopic, 'title' | 'summary' | 'category' | 'tags' | 'is_archived'>>
+  patch: Partial<
+    Pick<
+      SparkTopic,
+      | 'title'
+      | 'summary'
+      | 'category'
+      | 'tags'
+      | 'is_archived'
+      | 'source_note_ids'
+      | 'kairos_subject_id'
+      | 'kairos_color'
+    >
+  >
 ): Promise<SparkTopic> {
   const { data, error } = await db
     .from('spark_topics')
@@ -129,9 +141,58 @@ export async function updateTopic(
   return data as SparkTopic;
 }
 
-export async function deleteTopic(db: Client, topicId: string): Promise<void> {
-  const { error } = await db.from('spark_topics').delete().eq('id', topicId);
-  if (error) throw new Error(error.message);
+/**
+ * Borra temas con todo lo suyo: dominio, tarjetas, errores y las sesiones que
+ * solo trataban de ellos. El dominio cae en cascada; las tarjetas y los errores
+ * no, y quedarían sueltos en el repaso.
+ *
+ * Una materia de Kairos volvería en la siguiente sincronización, así que se
+ * vacía y queda oculta (ver kairos-sync).
+ */
+export async function deleteTopics(
+  db: Client,
+  userId: string,
+  topics: Pick<SparkTopic, 'id' | 'kairos_subject_id'>[]
+): Promise<void> {
+  if (!topics.length) return;
+  const ids = topics.map((t) => t.id);
+  const own = topics.filter((t) => !t.kairos_subject_id).map((t) => t.id);
+  const fromKairos = topics.filter((t) => t.kairos_subject_id).map((t) => t.id);
+
+  const steps = [
+    () => db.from('spark_flashcards').delete().eq('user_id', userId).in('topic_id', ids),
+    () => db.from('spark_error_patterns').delete().eq('user_id', userId).in('topic_id', ids),
+    () => db.from('spark_mastery_states').delete().eq('user_id', userId).in('topic_id', ids),
+    () => db.from('spark_learning_sessions').delete().eq('user_id', userId).containedBy('topic_ids', ids),
+    () => own.length && db.from('spark_topics').delete().eq('user_id', userId).in('id', own),
+    () =>
+      fromKairos.length &&
+      db
+        .from('spark_topics')
+        .update({ is_archived: true, source_note_ids: [], summary: null })
+        .eq('user_id', userId)
+        .in('id', fromKairos),
+  ];
+  for (const step of steps) {
+    const result = await step();
+    if (result && result.error) throw new Error(result.error.message);
+  }
+}
+
+/** El tema de una materia de Kairos, aunque esté oculto. */
+export async function getTopicBySubject(
+  db: Client,
+  userId: string,
+  subjectId: string
+): Promise<SparkTopic | null> {
+  const { data } = await db
+    .from('spark_topics')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('kairos_subject_id', subjectId)
+    .order('created_at', { ascending: true })
+    .limit(1);
+  return ((data ?? [])[0] as SparkTopic | undefined) ?? null;
 }
 
 // ── Mastery States ───────────────────────────────────────────
@@ -239,13 +300,14 @@ export async function getSessions(
   return (data ?? []) as SparkLearningSession[];
 }
 
+/** Cierra una sesión abierta. Devuelve false si ya estaba cerrada. */
 export async function completeSession(
   db: Client,
   sessionId: string,
   score: number,
   feedback: string
-): Promise<void> {
-  const { error } = await db
+): Promise<boolean> {
+  const { data, error } = await db
     .from('spark_learning_sessions')
     .update({
       status: 'completed',
@@ -253,8 +315,11 @@ export async function completeSession(
       feedback,
       ended_at: new Date().toISOString(),
     })
-    .eq('id', sessionId);
+    .eq('id', sessionId)
+    .eq('status', 'active')
+    .select('id');
   if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
 }
 
 export async function deleteSession(
@@ -337,10 +402,12 @@ export async function getNextTurnIndex(
 
 // ── Error Patterns ───────────────────────────────────────────
 
+/** Errores sin corregir, los más repetidos primero. */
 export async function getErrorPatterns(
   db: Client,
   userId: string,
-  topicIds?: string[]
+  topicIds?: string[],
+  limit = 10
 ): Promise<SparkErrorPattern[]> {
   let query = db
     .from('spark_error_patterns')
@@ -348,7 +415,7 @@ export async function getErrorPatterns(
     .eq('user_id', userId)
     .eq('is_resolved', false)
     .order('frequency', { ascending: false })
-    .limit(10);
+    .limit(limit);
   if (topicIds?.length) query = query.in('topic_id', topicIds);
   const { data } = await query;
   return (data ?? []) as SparkErrorPattern[];
@@ -453,18 +520,34 @@ export async function getDaysToNearestDeadline(
 
 // ── Flashcards ───────────────────────────────────────────────
 
+/** Tarjetas que tocan hoy, de todos los temas o de uno. */
 export async function getDueFlashcards(
   db: Client,
-  userId: string
+  userId: string,
+  topicId?: string
 ): Promise<import('@/modules/spark/types').SparkFlashcard[]> {
-  const { data } = await db
+  let query = db
     .from('spark_flashcards')
     .select('*')
     .eq('user_id', userId)
     .eq('is_archived', false)
     .lte('next_review_at', new Date().toISOString())
     .order('next_review_at', { ascending: true });
+  if (topicId) query = query.eq('topic_id', topicId);
+  const { data } = await query;
   return (data ?? []) as import('@/modules/spark/types').SparkFlashcard[];
+}
+
+/** Cuándo vuelve la próxima tarjeta; null si no hay ninguna. */
+export async function getNextFlashcardDate(db: Client, userId: string): Promise<string | null> {
+  const { data } = await db
+    .from('spark_flashcards')
+    .select('next_review_at')
+    .eq('user_id', userId)
+    .eq('is_archived', false)
+    .order('next_review_at', { ascending: true })
+    .limit(1);
+  return (data?.[0] as { next_review_at: string } | undefined)?.next_review_at ?? null;
 }
 
 export async function getFlashcard(
@@ -570,37 +653,7 @@ export async function getDueFlashcardsCount(
   return count ?? 0;
 }
 
-// ── Session debrief helpers (Pilar A: post-session summary) ──
-
-/**
- * Para una sesión completed, devuelve el delta de mastery por topic
- * derivado matemáticamente desde el estado actual (sin necesidad de
- * persistir el "before"). Funciona porque mastery_score es un
- * promedio aritmético: prev = (current * total - score) / (total - 1).
- */
-export async function getMasteryDeltasForSession(
-  db: Client,
-  userId: string,
-  session: SparkLearningSession
-): Promise<{ topic_id: string; before: number; after: number; delta: number }[]> {
-  if (session.status !== 'completed' || session.score === null) return [];
-  const states = await getMasteryStates(db, userId, session.topic_ids);
-  const score = session.score;
-  return session.topic_ids.map((topicId) => {
-    const state = states.find((s) => s.topic_id === topicId);
-    if (!state) return { topic_id: topicId, before: 0, after: 0, delta: 0 };
-    const total = state.total_sessions;
-    const after = state.mastery_score;
-    let before: number;
-    if (total <= 1) {
-      before = 0;
-    } else {
-      const raw = (after * total - score) / (total - 1);
-      before = Math.max(0, Math.min(100, Math.round(raw)));
-    }
-    return { topic_id: topicId, before, after, delta: after - before };
-  });
-}
+// ── Resultado de una sesión ──────────────────────────────────
 
 export async function getFlashcardsBySession(
   db: Client,
@@ -612,23 +665,6 @@ export async function getFlashcardsBySession(
     .eq('session_id', sessionId)
     .order('created_at', { ascending: true });
   return (data ?? []) as import('@/modules/spark/types').SparkFlashcard[];
-}
-
-export async function getNewErrorPatternsSince(
-  db: Client,
-  userId: string,
-  since: string,
-  topicIds?: string[]
-): Promise<SparkErrorPattern[]> {
-  let query = db
-    .from('spark_error_patterns')
-    .select('*')
-    .eq('user_id', userId)
-    .gte('last_seen_at', since)
-    .order('last_seen_at', { ascending: false });
-  if (topicIds?.length) query = query.in('topic_id', topicIds);
-  const { data } = await query;
-  return (data ?? []) as SparkErrorPattern[];
 }
 
 // ── Stats / racha (Pilar B: weekly overview + heatmap) ───────
@@ -654,24 +690,21 @@ export async function getCompletedSessionsLast(
   return (data ?? []) as SparkLearningSession[];
 }
 
-/**
- * Total de turns por sesión — usado para estimar tiempo invertido
- * (~1.5 min por turn). Devuelve mapa session_id → count.
- */
-export async function getTurnCountsByCompletedSessions(
+/** Hora de cada turno por sesión, para medir el tiempo de estudio. */
+export async function getTurnTimes(
   db: Client,
   sessionIds: string[]
-): Promise<Map<string, number>> {
-  if (!sessionIds.length) return new Map();
+): Promise<Map<string, string[]>> {
+  const times = new Map<string, string[]>();
+  if (!sessionIds.length) return times;
   const { data } = await db
     .from('spark_session_turns')
-    .select('session_id')
+    .select('session_id, created_at')
     .in('session_id', sessionIds);
-  const counts = new Map<string, number>();
-  for (const row of (data ?? []) as { session_id: string }[]) {
-    counts.set(row.session_id, (counts.get(row.session_id) ?? 0) + 1);
+  for (const row of (data ?? []) as { session_id: string; created_at: string }[]) {
+    times.set(row.session_id, [...(times.get(row.session_id) ?? []), row.created_at]);
   }
-  return counts;
+  return times;
 }
 
 // ── Rate limit ───────────────────────────────────────────────
@@ -715,18 +748,4 @@ export async function incrementRateLimit(
       { onConflict: 'user_id,day' },
     );
   return { current: next };
-}
-
-// Legacy: kept for callers that haven't been migrated to the split
-// check + increment pattern (nova/* and tests/*). New code should use
-// checkRateLimit + incrementRateLimit so a failed AI call doesn't burn quota.
-export async function checkAndIncrementRateLimit(
-  db: Client,
-  userId: string,
-  limit = 100,
-): Promise<{ allowed: boolean; current: number }> {
-  const check = await checkRateLimit(db, userId, limit);
-  if (!check.allowed) return check;
-  const { current } = await incrementRateLimit(db, userId);
-  return { allowed: true, current };
 }

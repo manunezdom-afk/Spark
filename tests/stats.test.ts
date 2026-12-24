@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeMinutes,
   bucketByDay,
   computeStreak,
-  countSessionsInLastDays,
-  estimateMinutes,
 } from "@/lib/spark/stats";
-import { dayKey as toYMD } from "@/lib/time/days";
+import { dayKey as toYMD, daysUntil } from "@/lib/time/days";
 
 const NOW = new Date("2026-05-14T15:00:00");
 
@@ -101,37 +100,45 @@ describe("bucketByDay", () => {
   });
 });
 
-describe("estimateMinutes", () => {
-  it("0 turns → 0 minutos", () => {
-    expect(estimateMinutes(0)).toBe(0);
+describe("activeMinutes", () => {
+  const at = (time: string) => `2026-05-14T${time}:00.000Z`;
+
+  it("sin turnos no suma nada", () => {
+    expect(activeMinutes([])).toBe(0);
   });
 
-  it("1 turn → 2 minutos (redondeo de 1.5)", () => {
-    expect(estimateMinutes(1)).toBe(2);
+  it("suma los ratos entre turnos, aunque lleguen desordenados", () => {
+    expect(activeMinutes([at("10:05"), at("10:00"), at("10:08")])).toBe(8);
   });
 
-  it("10 turns → 15 minutos", () => {
-    expect(estimateMinutes(10)).toBe(15);
+  it("una pausa larga cuenta 10 minutos, no la noche entera", () => {
+    expect(activeMinutes([at("01:00"), at("01:04"), at("13:00")])).toBe(14);
   });
 
-  it("nunca devuelve negativos", () => {
-    expect(estimateMinutes(-3)).toBe(0);
+  it("una prueba larga cuenta completa aunque tenga solo dos turnos", () => {
+    expect(activeMinutes([at("10:00"), at("10:32")], "test")).toBe(32);
   });
 });
 
-describe("countSessionsInLastDays", () => {
-  it("0 cuando no hay sesiones", () => {
-    expect(countSessionsInLastDays([], 7, NOW)).toBe(0);
+describe("zona horaria", () => {
+  // 23:30 del 13 y 21:30 del 14 en Santiago (UTC-4): en UTC ya son 14 y 15.
+  const sessions = [
+    { ended_at: "2026-05-14T03:30:00.000Z" },
+    { ended_at: "2026-05-15T01:30:00.000Z" },
+  ];
+  const now = new Date("2026-05-15T02:00:00.000Z");
+
+  it("la racha usa los días de la persona, no los del servidor", () => {
+    expect(computeStreak(sessions, now, "America/Santiago")).toBe(2);
+    expect(bucketByDay(sessions, 2, now, "America/Santiago")).toEqual([
+      { date: "2026-05-13", count: 1 },
+      { date: "2026-05-14", count: 1 },
+    ]);
   });
 
-  it("incluye hoy y los días anteriores hasta el cutoff", () => {
-    const sessions = [
-      { ended_at: daysAgo(0) },
-      { ended_at: daysAgo(3) },
-      { ended_at: daysAgo(6) },
-      { ended_at: daysAgo(7) }, // fuera del rango de 7 días
-    ];
-    expect(countSessionsInLastDays(sessions, 7, NOW)).toBe(3);
+  it("los días que faltan son de calendario: mañana temprano es 1, no 0", () => {
+    const exam = new Date("2026-05-15T12:00:00.000Z");
+    expect(daysUntil(exam, now, "America/Santiago")).toBe(1);
   });
 });
 

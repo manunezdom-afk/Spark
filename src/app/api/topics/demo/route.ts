@@ -2,38 +2,34 @@ import { NextResponse } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { clearDemoData, seedDemoData } from "@/lib/spark/seed-demo";
 
-/**
- * POST /api/topics/demo — asegura que existan los topics demo para el
- * usuario actual. Idempotente: si ya están, devuelve sus IDs sin tocar
- * nada. Pensado para el botón "Probar con material de ejemplo" en
- * /sessions/new.
- */
+/** Crea los temas de ejemplo («Probar con un ejemplo»). Si ya están, devuelve sus ids. */
 export async function POST() {
   const db = await getSupabaseServerClient();
   const {
     data: { user },
   } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
   try {
     const { topicIds } = await seedDemoData(db, user.id);
     return NextResponse.json({ topicIds });
   } catch (err) {
+    console.error("[topics/demo]", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Error desconocido" },
+      { error: "No pude crear los ejemplos. Intenta de nuevo." },
       { status: 500 },
     );
   }
 }
 
-/** DELETE /api/topics/demo — remove all demo topics for the current user */
+/** Quita todos los ejemplos, también los ya entrenados: lo pidió la persona. */
 export async function DELETE() {
   const db = await getSupabaseServerClient();
   const {
     data: { user },
   } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
-  await clearDemoData(db, user.id);
+  await clearDemoData(db, user.id, { keepTrained: false });
   return NextResponse.json({ ok: true });
 }

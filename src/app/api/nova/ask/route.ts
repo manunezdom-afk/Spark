@@ -17,6 +17,9 @@ import {
 } from "@/lib/spark/queries";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 import { NOVA_HELP_SYSTEM } from "@/lib/nova/system-prompts";
+import { getUserTimeZone } from "@/lib/time/user-zone";
+
+import { clipMaterial } from "@/modules/spark/material";
 
 interface AskBody {
   question?: string;
@@ -73,7 +76,7 @@ export async function POST(req: Request) {
       getAllMastery(db, user.id),
       getDueFlashcardsCount(db, user.id),
       getDueMasteryCount(db, user.id),
-      getDaysToNearestDeadline(db, user.id),
+      getDaysToNearestDeadline(db, user.id, await getUserTimeZone()),
       getSessions(db, user.id, "active"),
     ]);
 
@@ -106,7 +109,7 @@ export async function POST(req: Request) {
 
     if (realTopics.length === 0) {
       lines.push(
-        "- El usuario aún no tiene temas reales (sólo ejemplos demo). Recomiéndale crear o importar temas en la sección Temas.",
+        "- El usuario aún no tiene temas propios. Recomiéndale escribir uno, o pegar sus apuntes, en Hoy.",
       );
     } else {
       lines.push(
@@ -127,12 +130,13 @@ export async function POST(req: Request) {
       if (topic && topic.user_id === user.id) {
         lines.push("", "## Tema activo en pantalla");
         lines.push(`- Título: ${topic.title}`);
-        if (topic.summary) lines.push(`- Resumen: ${topic.summary}`);
+        const material = clipMaterial(topic.summary);
+        if (material) lines.push(`- Apuntes: ${material}`);
         if (topic.tags.length) lines.push(`- Etiquetas: ${topic.tags.join(", ")}`);
         const m = masteryByTopic.get(topic.id);
         if (m) {
           lines.push(
-            `- Maestría actual: ${m.mastery_score}% (sesiones: ${m.total_sessions}, errores: ${m.total_errors})`,
+            `- Dominio actual: ${m.mastery_score}% (sesiones: ${m.total_sessions}, errores: ${m.total_errors})`,
           );
         } else {
           lines.push("- Sin sesiones todavía.");

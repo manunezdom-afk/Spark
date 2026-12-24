@@ -7,7 +7,7 @@ import type { LearningStyle, ActiveProject, PersonalGoal } from "@/modules/spark
 export async function GET() {
   const db = await getSupabaseServerClient();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
   
   const [ctx, rateLimit] = await Promise.all([
     getUserContext(db, user.id),
@@ -29,7 +29,7 @@ type PutBody = {
 export async function PUT(request: NextRequest) {
   const db = await getSupabaseServerClient();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
   const body = (await request.json()) as PutBody;
   try {
     const updated = await upsertUserContext(db, user.id, body);

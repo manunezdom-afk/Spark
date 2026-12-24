@@ -11,6 +11,8 @@ import {
 import { extractJsonPayload } from "@/lib/streaming/sse";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 
+import { clipMaterial } from "@/modules/spark/material";
+
 interface RequestBody {
   topicId?: string;
   rawText?: string;
@@ -41,7 +43,7 @@ export async function POST(req: Request) {
   const {
     data: { user },
   } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
 
   let body: RequestBody;
   try {
@@ -83,7 +85,8 @@ export async function POST(req: Request) {
   const sourceParts: string[] = [];
   if (topic) {
     sourceParts.push(`Tema: ${topic.title}`);
-    if (topic.summary) sourceParts.push(`Resumen: ${topic.summary}`);
+    const material = clipMaterial(topic.summary);
+    if (material) sourceParts.push(`Apuntes: ${material}`);
     if (topic.tags.length) sourceParts.push(`Etiquetas: ${topic.tags.join(", ")}`);
     if (topic.source_note_ids?.length) {
       const kairos = await buildKairosContext(db, user.id, topic.source_note_ids);
@@ -91,7 +94,7 @@ export async function POST(req: Request) {
     }
   }
   if (rawText) {
-    sourceParts.push(`Material:\n${rawText}`);
+    sourceParts.push(`Material:\n${clipMaterial(rawText)}`);
   }
 
   const userPrompt = [

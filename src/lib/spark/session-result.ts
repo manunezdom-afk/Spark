@@ -1,0 +1,118 @@
+// Reúne lo que muestra la pantalla de resultado de una sesión o una prueba.
+
+import {
+  getAllMastery,
+  getCompletedSessionsLast,
+  getErrorPatterns,
+  getFlashcardsBySession,
+  getSessionTurns,
+  getTopicsByIds,
+} from "@/lib/spark/queries";
+import { activeMinutes, computeStreak } from "@/lib/spark/stats";
+import {
+  cardsStep,
+  chooseMethods,
+  isTest,
+  topicLevel,
+  trainStep,
+  type StudyStep,
+} from "@/lib/spark/study-plan";
+import { dayKey } from "@/lib/time/days";
+import type {
+  DetectedError,
+  ScorePayload,
+  SparkLearningSession,
+  SparkSessionTurn,
+  SparkTopic,
+  TestResultPayload,
+} from "@/modules/spark/types";
+
+type Client = Awaited<
+  ReturnType<typeof import("@/lib/supabase/server").getSupabaseServerClient>
+>;
+
+export interface MasteryRow {
+  title: string;
+  /** null = primera vez que entrenaba el tema. */
+  before: number | null;
+  after: number;
+}
+
+export interface SessionResult {
+  turns: SparkSessionTurn[];
+  topics: SparkTopic[];
+  /** Falta solo si una sesión antigua no guardó el detalle. */
+  payload: ScorePayload | TestResultPayload | null;
+  minutes: number;
+  /** Días seguidos; 0 si la sesión no es de hoy. */
+  streak: number;
+  mastery: MasteryRow[];
+  errors: DetectedError[];
+  /** Hasta dos ideas para seguir, la mejor primero. */
+  next: StudyStep[];
+}
+
+export async function getSessionResult(
+  db: Client,
+  session: SparkLearningSession,
+  timeZone?: string,
+  now: Date = new Date(),
+): Promise<SessionResult> {
+  const userId = session.user_id;
+  const [turns, topics, cards, mastery, openErrors, recent] = await Promise.all([
+    getSessionTurns(db, session.id),
+    getTopicsByIds(db, session.topic_ids),
+    getFlashcardsBySession(db, session.id),
+    getAllMastery(db, userId),
+    getErrorPatterns(db, userId, session.topic_ids, 100),
+    getCompletedSessionsLast(db, userId, 84),
+  ]);
+
+  const payload = readResult(turns);
+  const isToday =
+    session.ended_at !== null &&
+    dayKey(new Date(session.ended_at), timeZone) === dayKey(now, timeZone);
+  const freshCards = cards.filter((c) => !c.is_archived && new Date(c.next_review_at) <= now).length;
+
+  // Se sigue por el tema más flojo de la sesión.
+  const levels = topics
+    .map((topic) => ({
+      topic,
+      level: {
+        ...topicLevel(topic.id, { mastery, errors: openErrors, completed: recent }),
+        lastEngine: session.engine,
+      },
+    }))
+    .sort((a, b) => a.level.score - b.level.score);
+  const weakest = levels[0];
+
+  const next: StudyStep[] = [];
+  if (freshCards > 0) next.push(cardsStep(freshCards, { fresh: true }));
+  if (weakest) {
+    next.push(...chooseMethods(weakest.level).map((choice) => trainStep(weakest.topic, choice)));
+  }
+
+  return {
+    turns,
+    topics,
+    payload,
+    minutes: activeMinutes(
+      turns.map((t) => t.created_at),
+      isTest(session.engine) ? "test" : "session",
+    ),
+    streak: isToday ? computeStreak(recent, now, timeZone) : 0,
+    mastery: (payload?.mastery ?? []).flatMap(({ topic_id, before, after }) => {
+      const topic = topics.find((t) => t.id === topic_id);
+      return topic ? [{ title: topic.title, before, after }] : [];
+    }),
+    errors: payload?.errors ?? [],
+    next: next.slice(0, 2),
+  };
+}
+
+function readResult(turns: SparkSessionTurn[]): ScorePayload | TestResultPayload | null {
+  for (const { payload } of [...turns].reverse()) {
+    if (payload?.type === "score" || payload?.type === "test_result") return payload;
+  }
+  return null;
+}

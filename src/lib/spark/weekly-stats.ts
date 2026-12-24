@@ -1,65 +1,57 @@
-// Composición de stats semanales: combina queries de DB con las
-// funciones puras de stats.ts. La consume el dashboard (server
-// component) y el endpoint /api/stats. Único punto de cómputo.
+// Constancia: racha, semana en curso y mapa de actividad. Junta las
+// consultas con las funciones puras de stats.ts.
 
-import {
-  getCompletedSessionsLast,
-  getTurnCountsByCompletedSessions,
-  getAllMastery,
-} from "@/lib/spark/queries";
-import {
-  bucketByDay,
-  computeStreak,
-  countSessionsInLastDays,
-  estimateMinutes,
-} from "@/lib/spark/stats";
-import type { SparkMasteryState } from "@/modules/spark/types";
+import { getCompletedSessionsLast, getTurnTimes } from "@/lib/spark/queries";
+import { activeMinutes, bucketByDay, computeStreak } from "@/lib/spark/stats";
+import { isTest } from "@/lib/spark/study-plan";
+import type { SparkLearningSession } from "@/modules/spark/types";
 
 type Client = Awaited<
   ReturnType<typeof import("@/lib/supabase/server").getSupabaseServerClient>
 >;
 
-export interface WeeklyStatsPayload {
+const HEATMAP_DAYS = 84;
+
+export interface StudyRhythm {
   streak: number;
-  sessions_this_week: number;
-  total_minutes_estimate: number;
-  completed_count: number;
-  mastery_avg: number | null;
+  /** Los últimos 7 días; el último es hoy. */
+  week: { date: string; count: number }[];
+  weekSessions: number;
+  weekMinutes: number;
+  /** Las últimas 12 semanas. */
   heatmap: { date: string; count: number }[];
+  /** Sesiones terminadas en esas 12 semanas, la más nueva primero. */
+  completed: SparkLearningSession[];
 }
 
-export async function computeWeeklyStats(
+export async function getStudyRhythm(
   db: Client,
   userId: string,
   timeZone?: string,
   now: Date = new Date(),
-): Promise<WeeklyStatsPayload> {
-  // 84 días (12 semanas) de ventana — cubre heatmap + racha + esta semana.
-  const sessions = await getCompletedSessionsLast(db, userId, 84);
-  const sessionIds = sessions.map((s) => s.id);
-  const turnCounts = await getTurnCountsByCompletedSessions(db, sessionIds);
-  const masteryStates = await getAllMastery(db, userId);
+): Promise<StudyRhythm> {
+  const completed = await getCompletedSessionsLast(db, userId, HEATMAP_DAYS);
+  const heatmap = bucketByDay(completed, HEATMAP_DAYS, now, timeZone);
+  const week = heatmap.slice(-7);
+  const weekSessions = week.reduce((sum, day) => sum + day.count, 0);
 
-  const streak = computeStreak(sessions, now, timeZone);
-  const sessions_this_week = countSessionsInLastDays(sessions, 7, now, timeZone);
-  const totalTurns = Array.from(turnCounts.values()).reduce((s, n) => s + n, 0);
-  const total_minutes_estimate = estimateMinutes(totalTurns);
-  const completed_count = sessions.length;
-  const mastery_avg = avgMastery(masteryStates);
-  const heatmap = bucketByDay(sessions, 84, now, timeZone);
+  // Vienen de la más nueva a la más vieja: las de la semana son las primeras.
+  const recent = completed.slice(0, weekSessions);
+  const times = await getTurnTimes(
+    db,
+    recent.map((s) => s.id),
+  );
+  const weekMinutes = recent.reduce(
+    (sum, s) => sum + activeMinutes(times.get(s.id) ?? [], isTest(s.engine) ? "test" : "session"),
+    0,
+  );
 
   return {
-    streak,
-    sessions_this_week,
-    total_minutes_estimate,
-    completed_count,
-    mastery_avg,
+    streak: computeStreak(completed, now, timeZone),
+    week,
+    weekSessions,
+    weekMinutes,
     heatmap,
+    completed,
   };
-}
-
-function avgMastery(states: SparkMasteryState[]): number | null {
-  if (!states.length) return null;
-  const sum = states.reduce((acc, s) => acc + s.mastery_score, 0);
-  return Math.round(sum / states.length);
 }

@@ -19,14 +19,14 @@ export function SessionShell({
   engine,
   topics,
   hudSlot,
-  finish,
+  finishEarly,
   children,
 }: {
   engine: LearningEngine;
   topics: SparkTopic[];
   hudSlot?: ReactNode;
-  /** Sin valor, no se ofrece terminar (cargando, error). */
-  finish?: { enabled: boolean; early: boolean; onFinish: () => void };
+  /** Terminar antes de completar el método. Sin valor, no se ofrece. */
+  finishEarly?: { enabled: boolean; onFinish: () => void };
   children: ReactNode;
 }) {
   const theme = getEngineTheme(engine);
@@ -75,13 +75,13 @@ export function SessionShell({
             </div>
           </div>
 
-          {finish && (
+          {finishEarly && (
             <Button
               size="sm"
               variant="outline"
-              disabled={!finish.enabled}
-              title={finish.enabled ? undefined : "Responde al menos una vez para poder terminar"}
-              onClick={() => (finish.early ? setConfirming(true) : finish.onFinish())}
+              disabled={!finishEarly.enabled}
+              title={finishEarly.enabled ? undefined : "Responde al menos una vez para poder terminar"}
+              onClick={() => setConfirming(true)}
             >
               Terminar
             </Button>
@@ -94,7 +94,7 @@ export function SessionShell({
 
       <main className="relative flex-1">{children}</main>
 
-      {finish && (
+      {finishEarly && (
         <ConfirmDialog
           open={confirming}
           onOpenChange={setConfirming}
@@ -103,7 +103,7 @@ export function SessionShell({
           confirmLabel="Terminar y evaluar"
           onConfirm={() => {
             setConfirming(false);
-            finish.onFinish();
+            finishEarly.onFinish();
           }}
         />
       )}

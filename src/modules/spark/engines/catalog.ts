@@ -3,6 +3,28 @@
 
 import type { LearningEngine } from '../types';
 
+/** Los métodos de conversación, en el orden en que se ofrecen. Las pruebas van aparte. */
+export const METHOD_ENGINES = [
+  'socratic',
+  'debugger',
+  'feynman',
+  'devils_advocate',
+  'bridge_builder',
+  'roleplay',
+] as const satisfies readonly LearningEngine[];
+
+export type MethodEngine = (typeof METHOD_ENGINES)[number];
+
+/** Lo que suele durar una sesión, en minutos. */
+export const METHOD_MINUTES: Record<MethodEngine, number> = {
+  socratic: 8,
+  debugger: 6,
+  feynman: 7,
+  devils_advocate: 8,
+  bridge_builder: 8,
+  roleplay: 10,
+};
+
 /** Cuántos temas admite cada método. Fuente única para servidor y pantallas. */
 export const ENGINE_TOPIC_LIMITS: Record<LearningEngine, { min: number; max: number }> = {
   debugger:           { min: 1, max: 2 },

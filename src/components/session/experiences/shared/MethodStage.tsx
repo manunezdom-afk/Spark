@@ -59,11 +59,11 @@ export function MethodStage({
       engine={session.engine}
       topics={topics}
       hudSlot={<PhaseHUD engine={session.engine} phases={phases} />}
-      finish={{
-        enabled: engine.hasAnswered && status !== "streaming",
-        early: !finished,
-        onFinish: engine.complete,
-      }}
+      finishEarly={
+        finished
+          ? undefined
+          : { enabled: engine.hasAnswered && status !== "streaming", onFinish: engine.complete }
+      }
     >
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-24 pt-6 md:px-8 md:pt-8">
         <div ref={activeRef} className="flex scroll-mt-32 flex-col gap-5">

@@ -32,7 +32,7 @@ export interface EngineTheme {
   stageGradient: string;
   /** Glow / radial used behind the stage icon */
   stageGlow: string;
-  /** Gradient used for the "Nova" coach label inside ChallengeCard */
+  /** Method gradient for buttons and the result hero: white text is readable on it */
   coachGradient: string;
   /** One-word vibe — used as a tagline above the engine name */
   vibe: string;
@@ -76,7 +76,7 @@ const THEMES: Record<Exclude<LearningEngine, 'test_alternativas' | 'test_desarro
       'linear-gradient(135deg, rgba(234,88,12,0.12) 0%, rgba(220,38,38,0.06) 45%, rgba(255,255,255,0.02) 100%)',
     stageGlow:
       'radial-gradient(circle at 50% 50%, rgba(234,88,12,0.34) 0%, rgba(220,38,38,0.16) 45%, transparent 70%)',
-    coachGradient: 'linear-gradient(90deg, #DD4F0B, #DC2626)',
+    coachGradient: 'linear-gradient(90deg, #C2410C, #DC2626)',
     vibe: 'Ojo de detective',
     pitch: 'Encuentra los errores ocultos en el texto.',
     streamingLabel: 'está escondiendo los errores',
@@ -112,7 +112,7 @@ const THEMES: Record<Exclude<LearningEngine, 'test_alternativas' | 'test_desarro
       'linear-gradient(135deg, rgba(8,145,178,0.12) 0%, rgba(14,165,233,0.06) 45%, rgba(255,255,255,0.02) 100%)',
     stageGlow:
       'radial-gradient(circle at 50% 50%, rgba(8,145,178,0.30) 0%, rgba(14,165,233,0.14) 45%, transparent 70%)',
-    coachGradient: 'linear-gradient(90deg, #0E7490, #0284C7)',
+    coachGradient: 'linear-gradient(90deg, #0E7490, #0369A1)',
     vibe: 'Une dos ideas',
     pitch: 'Conecta ideas de temas distintos.',
     streamingLabel: 'está buscando la conexión',
@@ -130,7 +130,7 @@ const THEMES: Record<Exclude<LearningEngine, 'test_alternativas' | 'test_desarro
       'linear-gradient(135deg, rgba(217,119,6,0.12) 0%, rgba(245,158,11,0.06) 45%, rgba(255,255,255,0.02) 100%)',
     stageGlow:
       'radial-gradient(circle at 50% 50%, rgba(217,119,6,0.34) 0%, rgba(245,158,11,0.16) 45%, transparent 70%)',
-    coachGradient: 'linear-gradient(90deg, #B45309, #D97706)',
+    coachGradient: 'linear-gradient(90deg, #B45309, #C2410C)',
     vibe: 'Una escena real',
     pitch: 'Aplica lo que sabes con un personaje real.',
     streamingLabel: 'está entrando en personaje',
@@ -148,7 +148,7 @@ const THEMES: Record<Exclude<LearningEngine, 'test_alternativas' | 'test_desarro
       'linear-gradient(135deg, rgba(16,185,129,0.10) 0%, rgba(52,211,153,0.06) 45%, rgba(255,255,255,0.02) 100%)',
     stageGlow:
       'radial-gradient(circle at 50% 50%, rgba(16,185,129,0.32) 0%, rgba(52,211,153,0.16) 45%, transparent 70%)',
-    coachGradient: 'linear-gradient(90deg, #047857, #0D9F6E)',
+    coachGradient: 'linear-gradient(90deg, #047857, #0E7490)',
     vibe: 'Explícalo fácil',
     pitch: 'Explícaselo a un niño de 10 años, sin tecnicismos.',
     streamingLabel: 'está escuchando tu explicación',
@@ -168,7 +168,7 @@ const TEST_THEME: EngineTheme = {
     'linear-gradient(135deg, rgba(22,163,74,0.10) 0%, rgba(132,204,22,0.06) 45%, rgba(255,255,255,0.02) 100%)',
   stageGlow:
     'radial-gradient(circle at 50% 50%, rgba(22,163,74,0.30) 0%, rgba(132,204,22,0.14) 45%, transparent 70%)',
-  coachGradient: 'linear-gradient(90deg, #15803D, #4D8B13)',
+  coachGradient: 'linear-gradient(90deg, #15803D, #4D7C0F)',
   vibe: 'Mide lo que sabes',
   pitch: 'Genera una prueba con IA y revisa tu nota.',
   streamingLabel: 'está preparando las preguntas',

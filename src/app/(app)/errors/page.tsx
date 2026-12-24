@@ -1,51 +1,19 @@
-import { redirect } from "next/navigation";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { getErrorPatterns, getTopicsByIds } from "@/lib/spark/queries";
-import { Badge } from "@/components/ui/badge";
-import { PageHeader } from "@/components/layout/PageHeader";
 import Link from "next/link";
-import { FlaskConical } from "lucide-react";
+import { redirect } from "next/navigation";
+import { Bug, Check, ShieldCheck } from "lucide-react";
+
+import { getErrorPatterns, getResolvedErrorPatterns, getTopics } from "@/lib/spark/queries";
+import { trainStep } from "@/lib/spark/study-plan";
+import { getSupabaseServerClient } from "@/lib/supabase/server";
+
+import { ErrorPatternList } from "@/components/errors/ErrorPatternList";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { ProgressHeader } from "@/components/layout/ProgressHeader";
+import { StepRow } from "@/components/training/StepRow";
+import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
-
-const ERROR_LABELS: Record<string, string> = {
-  conceptual: "Conceptual",
-  causal: "Causal",
-  factual: "Factual",
-  application: "Aplicación",
-  omission: "Omisión",
-};
-
-// ── Demo error patterns ────────────────────────────────────────────────────
-const DEMO_ERRORS = [
-  {
-    id: "demo-1",
-    type: "conceptual",
-    description:
-      "Confundes búsqueda con intención con descubrimiento pasivo: son estrategias distintas para estados mentales distintos del usuario.",
-    topic: "Marketing Digital y Redes Sociales",
-    example: "Respuesta: 'Google e Instagram sirven para lo mismo'.",
-    frequency: 2,
-  },
-  {
-    id: "demo-2",
-    type: "factual",
-    description:
-      "No recuerdas cuál factor del SM-2 controla el intervalo entre repasos: es el ease_factor (facilidad percibida).",
-    topic: "Comportamiento del Consumidor",
-    example: null,
-    frequency: 1,
-  },
-  {
-    id: "demo-3",
-    type: "omission",
-    description:
-      "Describes el proceso de decisión de compra pero omites la fase de evaluación post-compra (disonancia cognitiva).",
-    topic: "Comportamiento del Consumidor",
-    example: "Correcto: reconocimiento → búsqueda → evaluación → compra → post-compra.",
-    frequency: 3,
-  },
-];
+export const metadata = { title: "Errores" };
 
 export default async function ErrorsPage() {
   const db = await getSupabaseServerClient();
@@ -54,102 +22,78 @@ export default async function ErrorsPage() {
   } = await db.auth.getUser();
   if (!user) redirect("/login");
 
-  const errors = await getErrorPatterns(db, user.id);
-  const topicIds = Array.from(
-    new Set(errors.map((e) => e.topic_id).filter((x): x is string => !!x)),
-  );
-  const topics = topicIds.length ? await getTopicsByIds(db, topicIds) : [];
-  const topicById = new Map(topics.map((t) => [t.id, t]));
-  const isEmpty = errors.length === 0;
+  const [errors, resolved, topics] = await Promise.all([
+    getErrorPatterns(db, user.id, undefined, 200),
+    getResolvedErrorPatterns(db, user.id),
+    getTopics(db, user.id),
+  ]);
+  // Primero el tema con más errores.
+  const groups = topics
+    .map((topic) => ({ topic, errors: errors.filter((e) => e.topic_id === topic.id) }))
+    .filter((g) => g.errors.length)
+    .sort((a, b) => b.errors.length - a.errors.length);
+  const loose = errors.filter((e) => !topics.some((t) => t.id === e.topic_id));
 
   return (
-    <div className="w-full max-w-3xl mx-auto p-6 md:p-10 animate-fade-up">
-      <PageHeader
-        title="Errores"
-        description="Patrones que se repiten en tus sesiones."
-      />
-
-      {isEmpty ? (
-        <>
-          {/* Demo banner */}
-          <div className="flex flex-col gap-3 rounded-xl border border-black/[0.07] bg-white/60 px-4 py-3 mb-6 sm:flex-row sm:items-center sm:gap-4">
-            <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-spark/20 bg-spark/[0.08] px-2.5 py-1 text-[11px] font-medium text-spark">
-              <FlaskConical className="h-3 w-3" strokeWidth={1.5} />
-              Ejemplos
-            </span>
-            <p className="flex-1 text-xs leading-relaxed text-muted-foreground">
-              Spark detecta errores recurrentes en tus sesiones y los agrupa
-              aquí. Estos son ejemplos de cómo se verán.
-            </p>
-            <Link
-              href="/topics"
-              className="shrink-0 rounded-lg border border-black/[0.08] bg-white/60 px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-black/[0.14] hover:text-foreground"
-            >
-              Ir a Temas →
-            </Link>
-          </div>
-
-          {/* Demo error rows */}
-          <ul className="flex flex-col gap-3">
-            {DEMO_ERRORS.map((e) => (
-              <li
-                key={e.id}
-                className="flex items-start gap-4 p-4 rounded-2xl border border-black/[0.07] bg-white/50"
-              >
-                <Badge variant="warning">
-                  {ERROR_LABELS[e.type] ?? e.type}
-                </Badge>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-foreground/90">{e.description}</p>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    Tema: {e.topic}
-                  </div>
-                  {e.example && (
-                    <div className="text-xs italic text-muted-foreground mt-2">
-                      {e.example}
-                    </div>
-                  )}
-                </div>
-                <span className="tabular-nums text-[10px] text-muted-foreground shrink-0 mt-1">
-                  {e.frequency}×
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {errors.map((e) => {
-            const topic = e.topic_id ? topicById.get(e.topic_id) : null;
-            return (
-              <li
-                key={e.id}
-                className="flex items-start gap-4 p-4 rounded-2xl border border-black/[0.07] bg-white/60"
-              >
-                <Badge variant="warning">
-                  {ERROR_LABELS[e.error_type] ?? e.error_type}
-                </Badge>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-foreground/90">{e.description}</p>
-                  {topic && (
-                    <div className="text-xs text-muted-foreground mt-1">
-                      Tema: {topic.title}
-                    </div>
-                  )}
-                  {e.example && (
-                    <div className="text-xs italic text-muted-foreground mt-2">
-                      Ejemplo: {e.example}
-                    </div>
-                  )}
-                </div>
-                <span className="tabular-nums text-[10px] text-muted-foreground shrink-0 mt-1">
-                  {e.frequency}×
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+    <div className="mx-auto w-full max-w-5xl animate-fade-up px-4 py-6 md:p-12">
+      <ProgressHeader description="Lo que se te ha escapado. Corregirlo es lo que más te hace subir." />
+      <div className="flex flex-col gap-10">
+        {groups.map(({ topic, errors: list }) => (
+          <section key={topic.id} className="flex flex-col gap-3">
+            <h2 className="text-[19px] font-semibold tracking-tight text-ink">
+              <Link href={`/topics/${topic.id}`} className="hover:underline">
+                {topic.title}
+              </Link>
+            </h2>
+            <StepRow
+              step={{
+                ...trainStep(topic, {
+                  engine: "debugger",
+                  reason: "Nova te pone trampas justo donde fallaste.",
+                }),
+                title: list.length === 1 ? "Corrige este error" : `Corrige estos ${list.length} errores`,
+              }}
+              emphasis
+            />
+            <ErrorPatternList errors={list} />
+          </section>
+        ))}
+        {loose.length > 0 && (
+          <section className="flex flex-col gap-3">
+            <h2 className="text-[19px] font-semibold tracking-tight text-ink">De otros temas</h2>
+            <ErrorPatternList errors={loose} />
+          </section>
+        )}
+        {!errors.length && (
+          <EmptyState
+            Icon={resolved.length ? ShieldCheck : Bug}
+            title={resolved.length ? "No te queda ningún error por corregir" : "Aquí se juntan tus errores"}
+            description={
+              resolved.length
+                ? "Los que aparezcan en tus próximas sesiones llegarán aquí."
+                : "Cuando Nova detecte algo que confundes, lo guarda aquí para que lo entrenes después."
+            }
+            action={
+              <Button asChild variant="spark" size="lg">
+                <Link href="/sessions/new?engine=debugger">Cazar errores</Link>
+              </Button>
+            }
+          />
+        )}
+        {resolved.length > 0 && (
+          <section>
+            <h2 className="mb-3 text-[17px] font-semibold tracking-tight text-ink">Superados</h2>
+            <ul className="flex flex-col gap-2.5">
+              {resolved.map((error) => (
+                <li key={error.id} className="flex items-start gap-2.5 text-[15px] leading-snug text-ink-secondary">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" strokeWidth={1.5} aria-hidden />
+                  {error.description}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
     </div>
   );
 }
