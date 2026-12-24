@@ -1,23 +1,56 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 
+import { useInstallPrompt, type InstallPromptEvent } from "@/lib/pwa/install";
+
+import { isFocusedRoute } from "@/components/layout/navigation";
+
+/**
+ * Mantiene al día la app instalada y guarda el aviso del navegador para
+ * instalarla, que se usa después en Cuenta.
+ */
 export function ServiceWorkerUpdater() {
+  const pathname = usePathname();
+  const path = useRef(pathname);
+  const outdated = useRef(false);
+
   useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
+    path.current = pathname;
+    // La versión nueva llegó en medio de una sesión: se carga al salir de ella.
+    if (outdated.current && !isFocusedRoute(pathname)) window.location.reload();
+  }, [pathname]);
 
-    navigator.serviceWorker.ready.then((registration) => {
-      // Force-check for a new SW on every page load
-      registration.update();
+  useEffect(() => {
+    const keepInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      useInstallPrompt.setState({ event: e as InstallPromptEvent });
+    };
+    window.addEventListener("beforeinstallprompt", keepInstallPrompt);
+
+    const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined;
+    // La primera vez el service worker también «toma el control», pero no hay
+    // nada viejo que reemplazar: recargar ahí solo interrumpe.
+    let hadWorker = Boolean(worker?.controller);
+    const onNewVersion = () => {
+      if (!hadWorker) {
+        hadWorker = true;
+        return;
+      }
+      if (outdated.current) return;
+      outdated.current = true;
+      if (!isFocusedRoute(path.current)) window.location.reload();
+    };
+    worker?.addEventListener("controllerchange", onNewVersion);
+    worker?.ready.then((registration) => registration.update()).catch(() => {
+      // Sin conexión: se revisa la próxima vez.
     });
 
-    // When a new SW takes control, reload to serve fresh assets
-    let reloading = false;
-    navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloading) return;
-      reloading = true;
-      window.location.reload();
-    });
+    return () => {
+      window.removeEventListener("beforeinstallprompt", keepInstallPrompt);
+      worker?.removeEventListener("controllerchange", onNewVersion);
+    };
   }, []);
 
   return null;

@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 
+import { checkRateLimit } from "@/lib/spark/queries";
 import { getTopicOptions, requestedTopics } from "@/lib/spark/topic-options";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
+import { UsageNotice } from "@/components/account/UsageNotice";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { SessionSetup } from "@/components/setup/SessionSetup";
 import { TryExampleButton } from "@/components/training/TryExampleButton";
@@ -24,7 +26,10 @@ export default async function NewSessionPage({ searchParams }: PageProps) {
   if (!user) redirect("/login");
 
   const params = await searchParams;
-  const options = await getTopicOptions(db, user.id);
+  const [options, usage] = await Promise.all([
+    getTopicOptions(db, user.id),
+    checkRateLimit(db, user.id),
+  ]);
   const engine = METHOD_ENGINES.find((e) => e === params.engine) ?? null;
   const { min, max } = ENGINE_TOPIC_LIMITS[engine ?? "bridge_builder"];
   const requested = requestedTopics(params.topic, options, max);
@@ -34,6 +39,7 @@ export default async function NewSessionPage({ searchParams }: PageProps) {
   return (
     <div className="mx-auto w-full max-w-3xl animate-fade-up px-4 py-6 md:p-12">
       <PageHeader title="Entrenar" description="Elige un tema y cómo quieres pensarlo." />
+      <UsageNotice used={usage.current} className="mb-6" />
       <SessionSetup
         options={options}
         initialTopics={requested.length ? requested : suggested}

@@ -4,10 +4,8 @@ import { AuthProvider } from "@/lib/auth/session";
 
 import { MobileNav } from "@/components/layout/MobileNav";
 import { MobileTopBar } from "@/components/layout/MobileTopBar";
-import { PageHelp } from "@/components/layout/PageHelp";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { NovaAskProvider } from "@/components/nova/NovaAskProvider";
-import { WelcomeTour } from "@/components/onboarding/WelcomeTour";
 import { KairosBridgeProvider } from "@/components/providers/KairosBridgeProvider";
 import { TimeZoneSync } from "@/components/providers/TimeZoneSync";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -29,9 +27,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               {children}
               <MobileNav />
             </main>
-            <PageHelp />
           </div>
-          <WelcomeTour />
         </NovaAskProvider>
       </TooltipProvider>
     </AuthProvider>

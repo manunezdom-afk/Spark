@@ -1,536 +1,246 @@
 "use client";
 
-import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   ArrowRight,
-  Brain,
-  ClipboardList,
+  ArrowUp,
+  Compass,
+  GraduationCap,
   Layers,
   Loader2,
-  MessageSquareQuote,
-  Sparkles,
-  Telescope,
-  Zap,
+  ScrollText,
+  SearchCheck,
+  Shuffle,
+  Timer,
+  type LucideIcon,
 } from "lucide-react";
 
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { NovaMark } from "@/components/nova/NovaMark";
 import { useNovaContext } from "@/lib/nova/context";
-import { cn } from "@/lib/utils/cn";
+import { errorMessage, postJson } from "@/lib/utils/request";
 
-interface NovaAskDialogProps {
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { RichText } from "@/components/ui/rich-text";
+
+import { NovaMark } from "./NovaMark";
+
+interface Exchange {
+  question: string;
+  answer: string;
+  /** Adónde ir después de leer la respuesta. */
+  next?: { href: string; label: string };
+}
+
+type Ask =
+  | { kind: "question"; text: string }
+  | { kind: "study"; mode: "summary" | "explain" | "weakpoints" }
+  | { kind: "cards" };
+
+interface Shortcut {
+  Icon: LucideIcon;
+  label: string;
+  ask: Ask;
+}
+
+const TOPIC_SHORTCUTS: Shortcut[] = [
+  { Icon: ScrollText, label: "Resúmelo", ask: { kind: "study", mode: "summary" } },
+  { Icon: GraduationCap, label: "Explícamelo como profesor", ask: { kind: "study", mode: "explain" } },
+  { Icon: SearchCheck, label: "Busca mis puntos débiles", ask: { kind: "study", mode: "weakpoints" } },
+  { Icon: Layers, label: "Crea 6 tarjetas para repasar", ask: { kind: "cards" } },
+];
+
+const GENERAL_SHORTCUTS: Shortcut[] = [
+  {
+    Icon: Compass,
+    label: "¿Qué me conviene estudiar hoy?",
+    ask: { kind: "question", text: "¿Qué me conviene estudiar hoy, y con qué método?" },
+  },
+  {
+    Icon: Shuffle,
+    label: "¿Qué método me sirve más?",
+    ask: { kind: "question", text: "¿Qué método de Spark me sirve más ahora mismo? Explícame por qué." },
+  },
+  {
+    Icon: Timer,
+    label: "Me cuesta empezar",
+    ask: { kind: "question", text: "Me cuesta empezar a estudiar. Dame un primer paso de dos minutos." },
+  },
+];
+
+const TRAIN = { href: "/sessions/new", label: "Entrenar" };
+
+export function NovaAskDialog({
+  open,
+  onOpenChange,
+}: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}
+}) {
+  const { topicId, label } = useNovaContext();
+  const pathname = usePathname();
+  const [text, setText] = useState("");
+  const [thread, setThread] = useState<Exchange[]>([]);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const end = useRef<HTMLDivElement>(null);
 
-type Surface = ReturnType<typeof useNovaContext>["surface"];
-
-interface QuickAction {
-  id: string;
-  label: string;
-  description: string;
-  icon: typeof Brain;
-  prompt?: string;
-  href?: string;
-  topicAction?: "flashcards" | "summary" | "explain" | "weakpoints";
-}
-
-function actionsForSurface(
-  surface: Surface,
-  hasTopicId: boolean,
-  topicId?: string,
-): QuickAction[] {
-  if (hasTopicId) {
-    return [
-      {
-        id: "topic-flashcards",
-        label: "Crear tarjetas de este tema",
-        description: "Nova genera 6 tarjetas y las agrega a tu repaso.",
-        icon: Layers,
-        topicAction: "flashcards",
-      },
-      {
-        id: "topic-summary",
-        label: "Resumen para estudiar",
-        description: "Idea central + puntos clave + pregunta de cierre.",
-        icon: MessageSquareQuote,
-        topicAction: "summary",
-      },
-      {
-        id: "topic-explain",
-        label: "Explícamelo como profesor",
-        description: "Intuición, mecánica, matiz y verificación rápida.",
-        icon: Brain,
-        topicAction: "explain",
-      },
-      {
-        id: "topic-weakpoints",
-        label: "Detectar mis puntos débiles",
-        description: "Nova analiza tu material y te muestra qué reforzar.",
-        icon: Telescope,
-        topicAction: "weakpoints",
-      },
-      {
-        id: "topic-test",
-        label: "Generar prueba sobre este tema",
-        description: "Crea una prueba simulada con corrección automática.",
-        icon: ClipboardList,
-        href: topicId ? `/tests/new?topic=${topicId}` : "/tests/new",
-      },
-    ];
-  }
-
-  if (surface === "session") {
-    return [
-      {
-        id: "session-strategy",
-        label: "Cómo aprovechar esta sesión",
-        description: "Nova te da una pauta para responder a Spark.",
-        icon: Brain,
-        prompt:
-          "Estoy en una sesión activa de Spark. Dame 3 consejos prácticos para aprovecharla al máximo, basados en mi contexto.",
-      },
-      {
-        id: "session-end",
-        label: "¿Vale la pena terminar la sesión?",
-        description: "Decide si finalizar ahora o seguir un poco más.",
-        icon: Zap,
-        prompt:
-          "Estoy en una sesión activa. ¿Cómo sé si vale la pena finalizarla ahora o si debo seguir respondiendo? Sé concreto.",
-      },
-    ];
-  }
-
-  if (surface === "review") {
-    return [
-      {
-        id: "review-strategy",
-        label: "Cómo repasar mejor",
-        description: "Una pauta corta para sacarle más a la sesión.",
-        icon: Brain,
-        prompt:
-          "Estoy a punto de repasar mis tarjetas. Dame 3 consejos breves para que el repaso sea más efectivo.",
-      },
-      {
-        id: "review-sm2",
-        label: "¿Cómo califico una tarjeta?",
-        description: "Diferencia entre 'Otra vez', 'Difícil', 'Bien' y 'Fácil'.",
-        icon: Sparkles,
-        prompt:
-          "Explícame cuándo elegir cada calificación al repasar tarjetas: 'Otra vez', 'Difícil', 'Bien' o 'Fácil'. Sé práctico.",
-      },
-    ];
-  }
-
-  if (surface === "test") {
-    return [
-      {
-        id: "test-tactics",
-        label: "Tácticas para una prueba",
-        description: "Cómo encarar mejor una prueba simulada.",
-        icon: Brain,
-        prompt:
-          "Voy a hacer una prueba simulada en Spark. Dame 3 tácticas concretas para responder mejor, sin que sean genéricas.",
-      },
-      {
-        id: "test-which",
-        label: "¿Alternativas o desarrollo?",
-        description: "Cuál tipo conviene según tu objetivo.",
-        icon: Sparkles,
-        prompt:
-          "¿Cuándo me conviene una prueba de alternativas y cuándo una de desarrollo? Hazlo simple.",
-      },
-    ];
-  }
-
-  if (surface === "mastery") {
-    return [
-      {
-        id: "mastery-priority",
-        label: "¿Por dónde empiezo hoy?",
-        description: "Nova revisa tu maestría y te dice qué atacar primero.",
-        icon: Brain,
-        prompt:
-          "Mira mi nivel de maestría por tema y mis sesiones recientes. ¿Qué tema me conviene atacar hoy y con qué método? Sé específico.",
-      },
-      {
-        id: "mastery-sm2",
-        label: "¿Cómo se calcula la maestría?",
-        description: "Resumen rápido del algoritmo SM-2.",
-        icon: Sparkles,
-        prompt:
-          "Explícame en pocas líneas cómo Spark calcula mi nivel de maestría con SM-2 y qué hago para que suba.",
-      },
-    ];
-  }
-
-  if (surface === "topic") {
-    // /topics list (no concrete topicId in URL)
-    return [
-      {
-        id: "topics-pick",
-        label: "¿Por cuál tema empiezo?",
-        description: "Nova mira tus temas y te recomienda uno.",
-        icon: Brain,
-        prompt:
-          "Tengo varios temas guardados. ¿Por cuál me conviene empezar a entrenar hoy? Justifica brevemente.",
-      },
-      {
-        id: "topics-howto",
-        label: "Cómo crear un buen tema",
-        description: "Tips para que Spark trabaje mejor.",
-        icon: Sparkles,
-        prompt:
-          "¿Cómo escribo un buen título y resumen para un tema en Spark? Dame ejemplos prácticos.",
-      },
-    ];
-  }
-
-  // dashboard / fallback
-  return [
-    {
-      id: "today-plan",
-      label: "Plan de estudio para hoy",
-      description: "Nova revisa tus pendientes y te da un orden.",
-      icon: Brain,
-      prompt:
-        "Hazme un plan concreto para mi sesión de estudio de hoy con base en mis temas, mi maestría y mis pendientes. Máximo 4 pasos.",
-    },
-    {
-      id: "today-method",
-      label: "¿Qué método uso hoy?",
-      description: "Recomendación según tus deadlines y avances.",
-      icon: Sparkles,
-      prompt:
-        "Recomiéndame un método de Spark (Preguntas guiadas, Cazar errores, Defender postura, Conectar temas, Caso real, o Prueba) para hoy y dime por qué.",
-    },
-    {
-      id: "today-motivation",
-      label: "Empújame a empezar",
-      description: "Mensaje corto y directo para arrancar.",
-      icon: Zap,
-      prompt:
-        "Dame un mensaje motivacional muy corto y directo para empezar mi sesión ahora. Sin clichés.",
-    },
-  ];
-}
-
-interface NovaResponse {
-  answer: string;
-  meta?: { kind: "flashcards"; created: number };
-}
-
-export function NovaAskDialog({ open, onOpenChange }: NovaAskDialogProps) {
-  const router = useRouter();
-  const ctx = useNovaContext();
-  const [question, setQuestion] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
-  const [response, setResponse] = React.useState<NovaResponse | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const inputRef = React.useRef<HTMLTextAreaElement | null>(null);
-
-  const reset = React.useCallback(() => {
-    setQuestion("");
-    setLoading(false);
-    setResponse(null);
+  // En otra pantalla se habla de otra cosa.
+  useEffect(() => {
+    setThread([]);
     setError(null);
-  }, []);
+  }, [pathname]);
 
-  React.useEffect(() => {
-    if (!open) reset();
-  }, [open, reset]);
+  useEffect(() => {
+    if (thread.length || asking) end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [thread.length, asking]);
 
-  React.useEffect(() => {
-    if (open) {
-      const id = window.setTimeout(() => inputRef.current?.focus(), 60);
-      return () => window.clearTimeout(id);
-    }
-  }, [open]);
-
-  const ask = React.useCallback(
-    async (q: string) => {
-      setLoading(true);
-      setResponse(null);
-      setError(null);
-      try {
-        const res = await fetch("/api/nova/ask", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            question: q,
-            surface: ctx.surface,
-            scopeLabel: ctx.scopeLabel,
-            topicId: ctx.topicId,
-          }),
-        });
-        const data = (await res.json()) as { answer?: string; error?: string };
-        if (!res.ok) {
-          setError(data.error ?? "Nova no pudo responder.");
-        } else {
-          setResponse({ answer: data.answer ?? "Nova preparó algo para ti." });
-        }
-      } catch {
-        setError("No pude conectar con el servidor.");
-      }
-      setLoading(false);
-    },
-    [ctx.surface, ctx.scopeLabel, ctx.topicId],
-  );
-
-  const runFlashcards = React.useCallback(async () => {
-    if (!ctx.topicId) return;
-    setLoading(true);
-    setResponse(null);
+  const run = async (question: string, ask: Ask) => {
+    if (asking) return;
+    setAsking(question);
     setError(null);
+    setText("");
     try {
-      const res = await fetch("/api/nova/flashcards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topicId: ctx.topicId, count: 6 }),
-      });
-      const data = (await res.json()) as {
-        created?: number;
-        error?: string;
+      const exchange = await request(ask);
+      setThread((t) => [...t, { question, ...exchange }]);
+    } catch (err) {
+      setError(errorMessage(err));
+      if (ask.kind === "question") setText(ask.text);
+    } finally {
+      setAsking(null);
+    }
+  };
+
+  const request = async (ask: Ask): Promise<Omit<Exchange, "question">> => {
+    if (ask.kind === "cards") {
+      const { created } = await postJson<{ created: number }>("/api/nova/flashcards", { topicId, count: 6 });
+      return {
+        answer: `Listo: ${created === 1 ? "agregué una tarjeta" : `agregué ${created} tarjetas`} a tu repaso de hoy.`,
+        next: { href: `/flashcards/review?topic=${topicId}`, label: "Repasarlas" },
       };
-      if (!res.ok) {
-        setError(data.error ?? "Nova no pudo generar tarjetas.");
-      } else if (data.created) {
-        setResponse({
-          answer: `Listo. Agregué ${data.created} tarjeta${data.created === 1 ? "" : "s"} a tu repaso. Aparecen en la sección Repaso, programadas para hoy.`,
-          meta: { kind: "flashcards", created: data.created },
-        });
-      } else {
-        setError("Nova no devolvió tarjetas. Intenta de nuevo.");
-      }
-    } catch {
-      setError("No pude conectar con el servidor.");
     }
-    setLoading(false);
-  }, [ctx.topicId]);
-
-  const runSummarize = React.useCallback(
-    async (mode: "summary" | "explain" | "weakpoints") => {
-      if (!ctx.topicId) return;
-      setLoading(true);
-      setResponse(null);
-      setError(null);
-      try {
-        const res = await fetch("/api/nova/summarize", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ topicId: ctx.topicId, mode }),
-        });
-        const data = (await res.json()) as { answer?: string; error?: string };
-        if (!res.ok) {
-          setError(data.error ?? "Nova no pudo responder.");
-        } else {
-          setResponse({ answer: data.answer ?? "" });
-        }
-      } catch {
-        setError("No pude conectar con el servidor.");
-      }
-      setLoading(false);
-    },
-    [ctx.topicId],
-  );
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = question.trim();
-    if (!q || loading) return;
-    void ask(q);
+    const train = topicId ? { ...TRAIN, href: `${TRAIN.href}?topic=${topicId}` } : TRAIN;
+    if (ask.kind === "study") {
+      const { answer } = await postJson<{ answer: string }>("/api/nova/summarize", { topicId, mode: ask.mode });
+      return { answer, next: train };
+    }
+    const { answer } = await postJson<{ answer: string }>("/api/nova/ask", {
+      question: ask.text,
+      topicId,
+      label,
+      history: thread.map(({ question, answer: previous }) => ({ question, answer: previous })),
+    });
+    return { answer, next: train };
   };
 
-  const runQuickAction = (action: QuickAction) => {
-    if (action.href) {
-      onOpenChange(false);
-      router.push(action.href);
-      return;
-    }
-    if (action.topicAction === "flashcards") {
-      void runFlashcards();
-      return;
-    }
-    if (action.topicAction === "summary") {
-      void runSummarize("summary");
-      return;
-    }
-    if (action.topicAction === "explain") {
-      void runSummarize("explain");
-      return;
-    }
-    if (action.topicAction === "weakpoints") {
-      void runSummarize("weakpoints");
-      return;
-    }
-    if (action.prompt) {
-      void ask(action.prompt);
-    }
-  };
-
-  const hasOutput = response !== null || error !== null;
-  const actions = actionsForSurface(ctx.surface, !!ctx.topicId, ctx.topicId);
+  const empty = !thread.length && !asking;
+  const last = thread.at(-1);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg gap-0 overflow-hidden p-0 rounded-2xl">
-        <DialogTitle className="sr-only">Pregúntale a Nova</DialogTitle>
-
-        {/* Header */}
-        <header className="flex items-center gap-3 border-b border-black/[0.06] bg-white/60 px-5 py-4 backdrop-blur-sm">
+      <DialogContent className="flex max-w-xl flex-col gap-0 overflow-hidden p-0 sm:p-0">
+        <header className="flex items-center gap-3 border-b border-black/[0.06] px-5 py-4 pr-14">
           <span
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white shadow-[0_4px_18px_var(--color-nova-glow)]"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white"
             style={{ background: "var(--gradient-nova)" }}
           >
-            <NovaMark size={15} variant="filled" />
+            <NovaMark size={17} variant="filled" />
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold text-nova">
-              Nova
-            </p>
-            <p className="truncate text-sm font-semibold text-foreground">
-              {ctx.scopeLabel}
-            </p>
-            {ctx.scopeDetail && (
-              <p className="truncate text-[11px] text-muted-foreground">
-                {ctx.scopeDetail}
-              </p>
-            )}
+          <div className="min-w-0">
+            <DialogTitle className="pr-0 text-[17px]">Pregúntale a Nova</DialogTitle>
+            <DialogDescription className="truncate text-[14px] leading-snug">{label}</DialogDescription>
           </div>
         </header>
 
-        {/* Input */}
-        <form onSubmit={handleSubmit} className="border-b border-black/[0.06] px-5 py-4">
-          <div className="flex items-end gap-2">
-            <textarea
-              ref={inputRef}
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSubmit(e);
-                }
-              }}
-              placeholder={`Pregúntale algo a Nova sobre ${ctx.scopeLabel}…`}
-              rows={2}
-              className="min-h-[44px] flex-1 resize-none rounded-xl border border-black/[0.08] bg-white/80 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-nova/40 focus:outline-none focus:ring-2 focus:ring-nova/20"
-            />
-            <button
-              type="submit"
-              disabled={!question.trim() || loading}
-              aria-label="Enviar"
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-sm transition-opacity hover:opacity-95 disabled:opacity-40"
-              style={{ background: "var(--gradient-nova)" }}
-            >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ArrowRight className="h-4 w-4" />
-              )}
-            </button>
-          </div>
-        </form>
-
-        {/* Quick actions (contextuales) */}
-        {!hasOutput && !loading && (
-          <div className="px-5 py-4">
-            <p className="text-[11px] font-semibold text-muted-foreground/60">
-              Acciones rápidas
-            </p>
-            <ul className="mt-2 flex flex-col gap-0.5 max-h-[280px] overflow-y-auto pr-1">
-              {actions.map((action) => {
-                const Icon = action.icon;
-                return (
-                  <li key={action.id}>
-                    <button
-                      type="button"
-                      onClick={() => runQuickAction(action)}
-                      className="group flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-nova-soft"
-                    >
-                      <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-nova" />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="text-sm font-medium text-foreground">
-                          {action.label}
-                        </span>
-                        <span className="text-[11px] leading-snug text-muted-foreground/70">
-                          {action.description}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-
-        {/* Loading */}
-        {loading && (
-          <div className="flex items-center gap-2 px-5 py-4 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin text-nova" />
-            <span>Nova está pensando…</span>
-          </div>
-        )}
-
-        {/* Output */}
-        {hasOutput && (
-          <div className="max-h-[360px] overflow-y-auto px-5 py-4">
-            {response && (
-              <div>
-                <div className="flex items-center gap-1.5 mb-2">
-                  <Sparkles className="h-3 w-3 text-nova" />
-                  <p className="text-[11px] font-semibold text-nova">
-                    Nova
-                  </p>
-                </div>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-                  {response.answer}
-                </p>
-                {response.meta?.kind === "flashcards" && (
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
+          {empty && (
+            <ul className="flex flex-col gap-2">
+              {(topicId ? TOPIC_SHORTCUTS : GENERAL_SHORTCUTS).map((shortcut) => (
+                <li key={shortcut.label}>
                   <button
                     type="button"
-                    onClick={() => {
-                      onOpenChange(false);
-                      router.push("/flashcards/review");
-                    }}
-                    className="mt-3 inline-flex items-center gap-1 rounded-full border border-nova/30 bg-nova-soft px-3 py-1 text-[11px] font-semibold text-nova transition-colors hover:border-nova/50"
+                    onClick={() => void run(shortcut.label, shortcut.ask)}
+                    className="flex w-full items-center gap-3 rounded-2xl border border-black/[0.06] bg-white px-4 py-3.5 text-left text-[15px] font-medium text-ink transition-colors hover:border-nova/40 hover:bg-nova-soft"
                   >
-                    Ir a repasar
-                    <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
+                    <shortcut.Icon className="h-[18px] w-[18px] shrink-0 text-nova" strokeWidth={1.5} aria-hidden />
+                    {shortcut.label}
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={reset}
-                  className={cn(
-                    "ml-3 mt-4 text-[11px] font-medium text-nova underline-offset-2 hover:underline",
-                  )}
-                >
-                  Hacer otra cosa
-                </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="flex flex-col gap-7">
+            {thread.map(({ question, answer }, i) => (
+              <div key={i} className="flex flex-col gap-3">
+                <p className="ml-auto max-w-[85%] text-right text-[14px] font-medium text-ink-secondary">
+                  {question}
+                </p>
+                <RichText text={answer} className="text-[15px] text-ink" />
+              </div>
+            ))}
+            {asking && (
+              <div className="flex flex-col gap-3">
+                <p className="ml-auto max-w-[85%] text-right text-[14px] font-medium text-ink-secondary">
+                  {asking}
+                </p>
+                <p role="status" className="flex items-center gap-2 text-[15px] text-ink-secondary">
+                  <Loader2 className="h-4 w-4 animate-spin text-nova" strokeWidth={1.5} />
+                  Nova está pensando…
+                </p>
               </div>
             )}
-            {error && (
-              <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-600">
-                {error}
-              </p>
-            )}
           </div>
-        )}
-
-        {/* Footer hint */}
-        {!hasOutput && !loading && (
-          <div className="border-t border-black/[0.04] px-5 py-2.5">
-            <p className="text-[10px] text-muted-foreground/50">
-              Atajo de teclado:{" "}
-              <kbd className="rounded border border-black/[0.08] bg-black/[0.04] px-1.5 py-0.5 font-mono text-[9px] font-semibold">
-                N
-              </kbd>
+          {last?.next && !asking && (
+            <Link
+              href={last.next.href}
+              onClick={() => onOpenChange(false)}
+              className="mt-5 inline-flex h-10 items-center gap-2 rounded-full border border-nova/30 bg-white px-4 text-[14px] font-semibold text-ink transition-colors hover:border-nova/60"
+            >
+              {last.next.label}
+              <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+            </Link>
+          )}
+          {error && (
+            <p role="alert" className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-[14px] text-rose-800">
+              {error}
             </p>
-          </div>
-        )}
+          )}
+          <div ref={end} />
+        </div>
+
+        <form
+          className="flex items-end gap-2 border-t border-black/[0.06] p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim()) void run(text.trim(), { kind: "question", text: text.trim() });
+          }}
+        >
+          <textarea
+            aria-label="Tu pregunta para Nova"
+            value={text}
+            rows={1}
+            maxLength={2000}
+            placeholder={topicId ? "Pregunta algo de este tema" : "Escribe tu pregunta"}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+            className="max-h-32 min-h-[46px] flex-1 resize-none rounded-2xl border border-transparent bg-surface-subtle px-4 py-2.5 text-[16px] leading-snug text-ink outline-none transition-colors [field-sizing:content] placeholder:text-ink-tertiary focus:border-nova/40 focus:bg-white"
+          />
+          <button
+            type="submit"
+            disabled={!text.trim() || asking !== null}
+            aria-label="Preguntar"
+            className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-full text-white transition-opacity disabled:opacity-40"
+            style={{ background: "var(--gradient-nova)" }}
+          >
+            <ArrowUp className="h-5 w-5" strokeWidth={1.5} />
+          </button>
+        </form>
       </DialogContent>
     </Dialog>
   );

@@ -2,12 +2,13 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
+
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+import { guestCookie } from "./guest";
 
 type AuthContextValue = {
   user: User | null;
-  session: Session | null;
-  loading: boolean;
   signOut: () => Promise<void>;
 };
 
@@ -15,28 +16,21 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
-    });
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
     return () => sub.subscription.unsubscribe();
   }, []);
 
   const signOut = async () => {
-    const supabase = getSupabaseBrowserClient();
-    await supabase.auth.signOut();
+    await getSupabaseBrowserClient().auth.signOut();
     window.location.href = "/login";
   };
 
   return (
-    <AuthContext.Provider value={{ user: session?.user ?? null, session, loading, signOut }}>
+    <AuthContext.Provider value={{ user: session?.user ?? null, signOut }}>
       {children}
     </AuthContext.Provider>
   );
@@ -48,85 +42,53 @@ export function useSparkAuth(): AuthContextValue {
   return ctx;
 }
 
-export async function sendOtp(email: string, mode: "signin" | "signup"): Promise<void> {
-  const supabase = getSupabaseBrowserClient();
-  const { error } = await supabase.auth.signInWithOtp({
+/** Vuelve a Spark y no al sitio principal de Supabase, que puede ser Focus. */
+const callbackUrl = () => `${window.location.origin}/auth/callback?next=/dashboard`;
+
+/**
+ * Envía el código. Con `create` en falso, un correo sin cuenta da error: así
+ * un correo mal escrito no crea una cuenta vacía sin que nadie lo note.
+ */
+export async function sendCode(email: string, { create }: { create: boolean }): Promise<void> {
+  const { error } = await getSupabaseBrowserClient().auth.signInWithOtp({
     email,
-    options: {
-      // En "signin" exigimos que el usuario ya exista — evita la creación
-      // silenciosa de cuentas. En "signup" sí permitimos crear, pero la UX
-      // lo deja explícito en el copy del botón.
-      shouldCreateUser: mode === "signup",
-      // Asegura que el link mágico del correo regrese a Spark y no al
-      // Site URL configurado en Supabase (que puede ser el dominio de Focus).
-      emailRedirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
-    },
+    options: { shouldCreateUser: create, emailRedirectTo: callbackUrl() },
   });
   if (error) throw error;
 }
 
-export async function verifyOtp(email: string, token: string): Promise<void> {
-  const supabase = getSupabaseBrowserClient();
-  const { error } = await supabase.auth.verifyOtp({
-    email,
-    token,
-    type: "email",
-    options: {
-      redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
-    },
-  });
+export async function verifyCode(email: string, token: string): Promise<void> {
+  await rememberGuest();
+  const { error } = await getSupabaseBrowserClient().auth.verifyOtp({ email, token, type: "email" });
   if (error) throw error;
 }
 
-export async function signInWithGoogle(): Promise<{ ok: true } | { ok: false; error: string }> {
-  const supabase = getSupabaseBrowserClient();
-  const { error } = await supabase.auth.signInWithOAuth({
+/** Si sale bien, el navegador se va a Google y vuelve por `/auth/callback`. */
+export async function signInWithGoogle(): Promise<void> {
+  await rememberGuest();
+  const { error } = await getSupabaseBrowserClient().auth.signInWithOAuth({
     provider: "google",
-    options: {
-      redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
-    },
+    options: { redirectTo: callbackUrl() },
   });
-  if (error) return { ok: false, error: error.message };
-  return { ok: true };
+  if (error) throw error;
 }
 
 /**
- * Modo invitado — crea una sesión anónima en Supabase. El usuario obtiene
- * un user_id real (UUID) y puede usar todo Spark con persistencia normal,
- * pero sin email ni Google. Después puede convertir su cuenta a una real
- * con `linkIdentity` o `updateUser` y todos sus datos se conservan.
- *
- * Requiere que "Anonymous sign-ins" esté habilitado en el proyecto Supabase
- * (Authentication → Providers → Anonymous).
+ * Entra sin cuenta: Supabase crea un usuario anónimo con el que se puede usar
+ * todo Spark. Requiere «Anonymous sign-ins» activado en el proyecto.
  */
-export async function signInAnonymously(): Promise<
-  { ok: true } | { ok: false; error: string }
-> {
-  const supabase = getSupabaseBrowserClient();
-  const { error } = await supabase.auth.signInAnonymously();
-  if (error) {
-    // Mensaje accionable cuando aún no se habilitó en el dashboard.
-    if (/anonymous|disabled|not enabled/i.test(error.message)) {
-      return {
-        ok: false,
-        error:
-          "El modo invitado aún no está activo. Contacta al soporte si esto sigue.",
-      };
-    }
-    return { ok: false, error: error.message };
+export async function signInAsGuest(): Promise<void> {
+  const { error } = await getSupabaseBrowserClient().auth.signInAnonymously();
+  if (error) throw error;
+}
+
+/** Deja el pase del invitado donde el servidor lo encuentra al cambiar de cuenta. */
+async function rememberGuest(): Promise<void> {
+  const { data } = await getSupabaseBrowserClient().auth.getSession();
+  if (data.session && isAnonymousUser(data.session.user)) {
+    document.cookie = guestCookie(data.session.access_token);
   }
-  return { ok: true };
 }
 
-/**
- * `true` si la sesión actual es un usuario anónimo (modo invitado).
- * Supabase agrega `is_anonymous: true` a `user.app_metadata` o como flag
- * top-level dependiendo de la versión del SDK.
- */
-export function isAnonymousUser(user: User | null): boolean {
-  if (!user) return false;
-  // Property is exposed on the user object directly in @supabase/supabase-js
-  // ≥2.43, but TypeScript types lag — read defensively.
-  const u = user as User & { is_anonymous?: boolean };
-  return u.is_anonymous === true;
-}
+/** Está usando Spark sin cuenta. */
+export const isAnonymousUser = (user: User | null): boolean => user?.is_anonymous === true;

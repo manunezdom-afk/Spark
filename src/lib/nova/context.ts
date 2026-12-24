@@ -1,62 +1,27 @@
 "use client";
 
-import * as React from "react";
 import { usePathname } from "next/navigation";
 
 export interface NovaPageContext {
-  surface: "dashboard" | "topic" | "session" | "mastery" | "review" | "test";
+  /** Tema abierto en pantalla. */
   topicId?: string;
-  sessionId?: string;
-  /** Etiqueta corta tipo "Cálculo II" o "Hoy". */
-  scopeLabel: string;
-  scopeDetail?: string;
+  /** Lo que se está mirando, para decírselo a Nova: «Tus temas». */
+  label: string;
 }
 
-const SURFACE_MAP: Record<string, NovaPageContext["surface"]> = {
-  dashboard: "dashboard",
-  topics: "topic",
-  mastery: "mastery",
-  flashcards: "review",
-  tests: "test",
-  sessions: "session",
-};
-
-const LABEL_MAP: Record<string, string> = {
-  dashboard: "Tu día de estudio",
+const LABELS: Record<string, string> = {
+  dashboard: "Tu día",
   topics: "Tus temas",
-  mastery: "Tu maestría",
-  flashcards: "Repaso de tarjetas",
+  mastery: "Tu progreso",
+  errors: "Tus errores",
+  sessions: "Tus sesiones",
+  flashcards: "Tu repaso",
   tests: "Pruebas",
-  sessions: "Sesión activa",
+  cuenta: "Tu cuenta",
 };
 
 export function useNovaContext(): NovaPageContext {
-  const pathname = usePathname() ?? "/";
-  const segments = pathname.split("/").filter(Boolean);
-  const root = segments[0] ?? "dashboard";
-
-  const topicId = root === "topics" && segments[1] ? segments[1] : undefined;
-  const sessionId = root === "sessions" && segments[1] ? segments[1] : undefined;
-
-  return React.useMemo<NovaPageContext>(() => {
-    if (sessionId) {
-      return {
-        surface: "session",
-        sessionId,
-        scopeLabel: "Sesión activa",
-        scopeDetail: "Spark Coach",
-      };
-    }
-    if (topicId) {
-      return {
-        surface: "topic",
-        topicId,
-        scopeLabel: "Este tema",
-      };
-    }
-    return {
-      surface: SURFACE_MAP[root] ?? "dashboard",
-      scopeLabel: LABEL_MAP[root] ?? "Spark",
-    };
-  }, [root, topicId, sessionId]);
+  const [root = "dashboard", id] = usePathname().split("/").filter(Boolean);
+  if (root === "topics" && id) return { topicId: id, label: "Este tema" };
+  return { label: LABELS[root] ?? "Spark" };
 }

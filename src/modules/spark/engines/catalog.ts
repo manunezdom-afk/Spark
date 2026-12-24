@@ -58,15 +58,3 @@ export const ENGINE_DESCRIPTIONS: Record<LearningEngine, string> = {
   test_alternativas:  'Preguntas de opción múltiple con corrección al instante.',
   test_desarrollo:    'Preguntas abiertas que Nova corrige según las ideas clave.',
 };
-
-/** Tres palabras por método, para las tarjetas de selección. */
-export const ENGINE_TAGS: Record<LearningEngine, string[]> = {
-  socratic:           ['guiado', 'progresivo', 'comprensión'],
-  debugger:           ['detección', 'precisión', 'reto'],
-  devils_advocate:    ['debate', 'objeciones', 'rondas'],
-  bridge_builder:     ['relaciones', 'mapa mental', 'síntesis'],
-  roleplay:           ['aplicación', 'escenario', 'decisión'],
-  feynman:            ['sencillez', 'divulgación', 'claridad'],
-  test_alternativas:  ['evaluación', 'nota', 'revisión'],
-  test_desarrollo:    ['evaluación', 'nota', 'revisión'],
-};

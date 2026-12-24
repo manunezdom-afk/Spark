@@ -16,9 +16,6 @@ export const KAIROS_URL =
 export const FOCUS_URL =
   process.env.NEXT_PUBLIC_FOCUS_URL ?? "https://usefocus.me";
 
-/** Alias semántico — Focus es iOS, esto apunta a la landing con "Download" */
-export const FOCUS_IOS_URL = FOCUS_URL;
-
 /**
  * Construye un URL de Kairos hacia una sesión específica.
  * Usado para los headers "desde tu clase de [X] en Kairos".

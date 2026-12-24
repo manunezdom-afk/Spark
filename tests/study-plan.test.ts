@@ -16,7 +16,7 @@ function plan(patch: Partial<StudySnapshot>) {
       completed: [],
       activeSessions: [],
       cardsDue: 0,
-      daysToDeadline: null,
+      deadline: null,
       ...patch,
     },
     NOW,
@@ -61,13 +61,13 @@ describe("buildStudyPlan", () => {
       topics: [topic("a"), topic("b")],
       activeSessions: [session("s1", { status: "active", topic_ids: ["a"], started_at: RECENT })],
       cardsDue: 6,
-      daysToDeadline: 1,
+      deadline: { days: 1, name: null },
     });
     expect(steps.map((s) => s.title)).toEqual(["Tu prueba es mañana", "Tema a", "Repasa 6 tarjetas"]);
   });
 
   it("una prueba lejana no desplaza el resto", () => {
-    expect(plan({ topics: [topic("a")], daysToDeadline: 20 })[0].title).toBe("Tema a");
+    expect(plan({ topics: [topic("a")], deadline: { days: 20, name: "Cálculo" } })[0].title).toBe("Tema a");
   });
 
   it("pone primero el tema con errores o por repasar y al final los de ejemplo", () => {
@@ -111,7 +111,7 @@ describe("buildStudyPlan", () => {
 
   it("si acabas de hacer una prueba, no pide otro simulacro", () => {
     const done = session("t1", { engine: "test_alternativas", topic_ids: ["a"], ended_at: RECENT });
-    const steps = plan({ topics: [topic("a")], completed: [done], daysToDeadline: 2 });
+    const steps = plan({ topics: [topic("a")], completed: [done], deadline: { days: 2, name: null } });
     expect(steps[0].title).toBe("Tema a");
   });
 });

@@ -1,3 +1,5 @@
+import { upcomingDates } from '@/lib/spark/user-context';
+
 import { fitMaterial } from '../material';
 import type { EngineContext, LearningEngine } from '../types';
 import { buildOutputFormat } from './payload-formats';
@@ -77,15 +79,14 @@ function buildUserContext(ctx: EngineContext): string {
   const role = [user.career, user.user_role].filter(Boolean).join(' — ');
   if (role) lines.push(`- **Carrera o rol**: ${role}`);
   if (user.learning_style) lines.push(`- **Estilo de aprendizaje**: ${user.learning_style}`);
-  if (user.active_projects.length) {
-    lines.push('- **Proyectos activos**:');
-    for (const p of user.active_projects) {
-      lines.push(`  • ${p.name} (${p.type})${p.deadline ? `, entrega ${p.deadline}` : ''}`);
-    }
+  const dates = upcomingDates(user.active_projects);
+  if (dates.length) {
+    lines.push('- **Pruebas y entregas**:');
+    for (const d of dates) lines.push(`  • ${d.name || 'Prueba'}${d.deadline ? `, ${d.deadline}` : ''}`);
   }
   if (user.personal_goals.length) {
     lines.push('- **Metas**:');
-    for (const g of user.personal_goals) lines.push(`  • ${g.goal} [${g.category}]`);
+    for (const g of user.personal_goals) lines.push(`  • ${g.goal}`);
   }
   if (user.custom_context) lines.push(`- **Notas**: ${user.custom_context}`);
   if (!lines.length) return '';

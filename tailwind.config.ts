@@ -75,39 +75,7 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: [
-          "Plus Jakarta Sans",
-          "-apple-system",
-          "BlinkMacSystemFont",
-          "SF Pro Text",
-          "SF Pro Display",
-          "Segoe UI Variable",
-          "system-ui",
-          "sans-serif",
-        ],
-        display: [
-          "Plus Jakarta Sans",
-          "-apple-system",
-          "BlinkMacSystemFont",
-          "SF Pro Display",
-          "system-ui",
-          "sans-serif",
-        ],
-        mono: [
-          "JetBrains Mono",
-          "ui-monospace",
-          "SFMono-Regular",
-          "SF Mono",
-          "Menlo",
-          "Consolas",
-          "monospace",
-        ],
-      },
-      fontSize: {
-        // Display sizes for hero text — Gemini-inspired
-        "display-xl": ["3.75rem", { lineHeight: "1.05", letterSpacing: "-0.03em", fontWeight: "300" }],
-        "display-lg": ["3rem", { lineHeight: "1.08", letterSpacing: "-0.028em", fontWeight: "300" }],
-        "display-md": ["2.25rem", { lineHeight: "1.15", letterSpacing: "-0.025em", fontWeight: "400" }],
+        sans: ["var(--font-sans)", "-apple-system", "BlinkMacSystemFont", "system-ui", "sans-serif"],
       },
       borderRadius: {
         xl: "20px",

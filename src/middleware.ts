@@ -5,73 +5,65 @@ type CookieToSet = { name: string; value: string; options: CookieOptions };
 
 const PUBLIC_PATHS = new Set(["/", "/login", "/auth/callback"]);
 
+/** Recuerda que esta persona ya pasó por la bienvenida: ahorra una consulta por página. */
+const WELCOMED_COOKIE = "spark_welcomed";
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-
-  if (
-    pathname.startsWith("/_next") ||
-    pathname.startsWith("/api/") ||
-    pathname.startsWith("/icons") ||
-    pathname === "/manifest.json" ||
-    pathname.endsWith(".svg") ||
-    pathname.endsWith(".ico") ||
-    pathname.endsWith(".png")
-  ) {
-    return NextResponse.next();
-  }
-
-  const response = NextResponse.next({ request });
-
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  // Without Supabase credentials we cannot enforce auth. Instead of crashing,
-  // route everyone to the landing page (which surfaces the setup instructions).
+  // Sin credenciales no hay cuentas: la portada explica cómo configurarlas.
   if (!supabaseUrl || !supabaseKey) {
-    if (pathname === "/" || pathname === "/setup") return response;
-    return NextResponse.redirect(new URL("/", request.url));
+    return pathname === "/" ? NextResponse.next() : NextResponse.redirect(new URL("/", request.url));
   }
 
-  const supabase = createServerClient(
-    supabaseUrl,
-    supabaseKey,
-    {
-      cookies: {
-        getAll: () => request.cookies.getAll(),
-        setAll: (cookiesToSet: CookieToSet[]) => {
-          cookiesToSet.forEach(({ name, value, options }) => {
-            request.cookies.set(name, value);
-            response.cookies.set(name, value, options);
-          });
-        },
+  const response = NextResponse.next({ request });
+  const supabase = createServerClient(supabaseUrl, supabaseKey, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (cookiesToSet: CookieToSet[]) => {
+        cookiesToSet.forEach(({ name, value, options }) => {
+          request.cookies.set(name, value);
+          response.cookies.set(name, value, options);
+        });
       },
-    }
-  );
+    },
+  });
 
-  const { data: { user } } = await supabase.auth.getUser();
+  /** Si la sesión se renovó en esta petición, la redirección también la lleva. */
+  const redirect = (path: string) => {
+    const target = NextResponse.redirect(new URL(path, request.url));
+    response.cookies.getAll().forEach((cookie) => target.cookies.set(cookie));
+    return target;
+  };
 
-  // Public paths: allow anonymous, but logged-in users on /login → /dashboard
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   if (PUBLIC_PATHS.has(pathname)) {
-    if (user && (pathname === "/login" || pathname === "/")) {
-      return NextResponse.redirect(new URL("/dashboard", request.url));
-    }
-    return response;
+    // Un invitado sí puede abrir el acceso: ahí guarda su progreso.
+    const inside = pathname === "/" ? Boolean(user) : Boolean(user && !user.is_anonymous);
+    return inside && pathname !== "/auth/callback" ? redirect("/dashboard") : response;
   }
 
-  // Protected: require auth
-  if (!user) {
-    return NextResponse.redirect(new URL("/login", request.url));
-  }
+  if (!user) return redirect("/login");
 
-  // Onboarding gate: redirect to /onboarding if no user_context yet
-  if (pathname !== "/onboarding") {
-    const { data: ctx } = await supabase
+  if (pathname !== "/onboarding" && request.cookies.get(WELCOMED_COOKIE)?.value !== user.id) {
+    const { data: profile, error } = await supabase
       .from("spark_user_context")
       .select("id")
       .eq("user_id", user.id)
       .maybeSingle();
-    if (!ctx) {
-      return NextResponse.redirect(new URL("/onboarding", request.url));
+    // Si la consulta falla no se manda a nadie de vuelta a la bienvenida.
+    if (!profile && !error) return redirect("/onboarding");
+    if (profile) {
+      response.cookies.set(WELCOMED_COOKIE, user.id, {
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30,
+        sameSite: "lax",
+      });
     }
   }
 
@@ -79,5 +71,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  // Ni la API (revisa la sesión por su cuenta) ni los archivos: el service
+  // worker, el manifiesto y los íconos no pueden redirigir a la entrada.
+  matcher: ["/((?!api/|_next/|.*\\..*).*)"],
 };

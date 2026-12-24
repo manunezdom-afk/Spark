@@ -1,6 +1,9 @@
 // Decide qué conviene entrenar ahora y con qué método. Lógica pura: la usan
 // Hoy, la pantalla de resultado y la ficha de cada tema.
 
+import type { Deadline } from "@/lib/spark/user-context";
+import { formatDaysAhead } from "@/lib/time/relative";
+
 import {
   ENGINE_LABELS,
   METHOD_MINUTES,
@@ -91,7 +94,8 @@ export interface StudySnapshot {
   completed: SparkLearningSession[];
   activeSessions: SparkLearningSession[];
   cardsDue: number;
-  daysToDeadline: number | null;
+  /** La próxima prueba o entrega. */
+  deadline: Deadline | null;
 }
 
 interface StepBase {
@@ -118,16 +122,14 @@ const TEST_REST = 20 * HOUR;
 
 /** Los próximos pasos, el más importante primero. Sin temas, queda vacío. */
 export function buildStudyPlan(snapshot: StudySnapshot, now: Date = new Date()): StudyStep[] {
-  const { activeSessions, cardsDue, completed, daysToDeadline } = snapshot;
+  const { activeSessions, cardsDue, completed, deadline } = snapshot;
   const topics = snapshot.topics.filter((t) => !t.is_archived);
   if (!topics.length) return [];
 
   const steps: StudyStep[] = [];
   const age = (iso: string | null) => (iso ? now.getTime() - Date.parse(iso) : Infinity);
   const justTested = completed.some((s) => isTest(s.engine) && age(s.ended_at) < TEST_REST);
-  if (daysToDeadline !== null && daysToDeadline <= 7 && !justTested) {
-    steps.push(examStep(daysToDeadline));
-  }
+  if (deadline && deadline.days <= 7 && !justTested) steps.push(examStep(deadline));
 
   const open = activeSessions.find((s) => age(s.started_at) < RESUME_WINDOW);
   if (open) steps.push(resumeStep(open, topics));
@@ -141,15 +143,10 @@ export function buildStudyPlan(snapshot: StudySnapshot, now: Date = new Date()):
   return steps.slice(0, MAX_STEPS);
 }
 
-function examStep(days: number): StudyStep {
+function examStep({ days, name }: Deadline): StudyStep {
   return {
     kind: "link",
-    title:
-      days === 0
-        ? "Tu prueba es hoy"
-        : days === 1
-          ? "Tu prueba es mañana"
-          : `Tu prueba es en ${days} días`,
+    title: `${name ?? "Tu prueba"} es ${formatDaysAhead(days)}`,
     reason: "Haz un simulacro ahora: verás qué te falta con tiempo para arreglarlo.",
     cta: "Hacer un simulacro",
     href: "/tests/new",

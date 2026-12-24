@@ -1,9 +1,14 @@
+import type { ReactNode } from "react";
 import type { Metadata, Viewport } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "sonner";
 
 import { ServiceWorkerUpdater } from "@/components/ServiceWorkerUpdater";
 
 import "./globals.css";
+
+/** Se guarda con la app: no espera a otro servidor y funciona sin conexión. */
+const sans = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
   title: { default: "Spark — No memorizas: entrenas", template: "%s · Spark" },
@@ -25,9 +30,9 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="es" className="h-full">
+    <html lang="es" className={`${sans.variable} h-full`}>
       <body className="bg-spark-radial min-h-full antialiased">
         {children}
         <ServiceWorkerUpdater />

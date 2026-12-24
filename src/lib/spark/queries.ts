@@ -12,6 +12,8 @@ import type {
 } from '@/modules/spark/types';
 
 import { findSimilarError } from '@/lib/spark/error-matching';
+import { DAILY_AI_LIMIT } from '@/lib/spark/limits';
+import { nearestDeadline, nextOwnDeadline, type Deadline } from '@/lib/spark/user-context';
 import { daysUntil } from '@/lib/time/days';
 
 type Client = Awaited<ReturnType<typeof import('@/lib/supabase/server').getSupabaseServerClient>>;
@@ -26,7 +28,7 @@ export async function getUserContext(
     .from('spark_user_context')
     .select('*')
     .eq('user_id', userId)
-    .single();
+    .maybeSingle();
   return data as SparkUserContext | null;
 }
 
@@ -500,22 +502,40 @@ export async function getResolvedErrorPatterns(
 // ── Calendar (cross-schema read from Focus) ──────────────────
 
 /** Días de calendario hasta la próxima fecha crítica: 0 es hoy, null es ninguna. */
+/**
+ * La próxima fecha importante: la que anotó la persona en Spark o el evento
+ * crítico de su calendario de Focus, la que llegue antes.
+ */
+export async function getNextDeadline(
+  db: Client,
+  userId: string,
+  timeZone?: string
+): Promise<Deadline | null> {
+  const now = new Date();
+  const [{ data }, profile] = await Promise.all([
+    db
+      .from('focus_calendar_events')
+      .select('start_at')
+      .eq('user_id', userId)
+      .eq('is_critical', true)
+      .gte('start_at', now.toISOString())
+      .order('start_at', { ascending: true })
+      .limit(1),
+    getUserContext(db, userId),
+  ]);
+  const event = data?.[0] as { start_at: string } | undefined;
+  return nearestDeadline(
+    nextOwnDeadline(profile?.active_projects ?? [], now, timeZone),
+    event ? { days: daysUntil(new Date(event.start_at), now, timeZone), name: null } : null,
+  );
+}
+
 export async function getDaysToNearestDeadline(
   db: Client,
   userId: string,
   timeZone?: string
 ): Promise<number | null> {
-  const { data } = await db
-    .from('focus_calendar_events')
-    .select('start_at')
-    .eq('user_id', userId)
-    .eq('is_critical', true)
-    .gte('start_at', new Date().toISOString())
-    .order('start_at', { ascending: true })
-    .limit(1);
-
-  if (!data?.length) return null;
-  return daysUntil(new Date(data[0].start_at), new Date(), timeZone);
+  return (await getNextDeadline(db, userId, timeZone))?.days ?? null;
 }
 
 // ── Flashcards ───────────────────────────────────────────────
@@ -628,18 +648,6 @@ export async function getAllMastery(
   return (data ?? []) as SparkMasteryState[];
 }
 
-export async function getDueMasteryCount(
-  db: Client,
-  userId: string
-): Promise<number> {
-  const { count } = await db
-    .from('spark_mastery_states')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', userId)
-    .lte('next_review_at', new Date().toISOString());
-  return count ?? 0;
-}
-
 export async function getDueFlashcardsCount(
   db: Client,
   userId: string
@@ -715,7 +723,6 @@ export async function getTurnTimes(
 export async function checkRateLimit(
   db: Client,
   userId: string,
-  limit = 100,
 ): Promise<{ allowed: boolean; current: number }> {
   const today = new Date().toISOString().slice(0, 10);
   const { data: existing } = await db
@@ -725,7 +732,7 @@ export async function checkRateLimit(
     .eq('day', today)
     .maybeSingle();
   const current = (existing as { count: number } | null)?.count ?? 0;
-  return { allowed: current < limit, current };
+  return { allowed: current < DAILY_AI_LIMIT, current };
 }
 
 export async function incrementRateLimit(

@@ -8,20 +8,12 @@ const withPWA = withPWAInit({
   workboxOptions: {
     skipWaiting: true,
     clientsClaim: true,
+    // Solo se guardan los archivos de la app. Los datos de cada persona no: una
+    // copia vieja mostraría progreso atrasado, o el de otra cuenta.
     runtimeCaching: [
       {
-        urlPattern: ({ url }: { url: URL }) =>
-          url.pathname.startsWith("/api/sessions/") &&
-          (url.pathname.endsWith("/message") || url.pathname.endsWith("/complete")),
-        handler: "NetworkOnly",
-      },
-      {
         urlPattern: ({ url }: { url: URL }) => url.pathname.startsWith("/api/"),
-        handler: "NetworkFirst",
-        options: {
-          cacheName: "spark-api",
-          networkTimeoutSeconds: 10,
-        },
+        handler: "NetworkOnly",
       },
     ],
   },

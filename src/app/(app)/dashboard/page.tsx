@@ -1,20 +1,27 @@
 import { redirect } from "next/navigation";
+import { CalendarDays } from "lucide-react";
 
 import { firstName } from "@/lib/auth/first-name";
 import {
+  checkRateLimit,
   getAllMastery,
-  getDaysToNearestDeadline,
   getDueFlashcardsCount,
   getErrorPatterns,
+  getNextDeadline,
   getSessions,
   getTopics,
+  getUserContext,
 } from "@/lib/spark/queries";
 import { buildStudyPlan } from "@/lib/spark/study-plan";
+import { upcomingDates } from "@/lib/spark/user-context";
 import { getStudyRhythm } from "@/lib/spark/weekly-stats";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { hourIn } from "@/lib/time/days";
+import { formatDaysAhead } from "@/lib/time/relative";
 import { getUserTimeZone } from "@/lib/time/user-zone";
 
+import { DatesButton } from "@/components/account/DatesButton";
+import { UsageNotice } from "@/components/account/UsageNotice";
 import { OpenSessions } from "@/components/dashboard/OpenSessions";
 import { WeekStrip } from "@/components/dashboard/WeekStrip";
 import { MethodQuickCard } from "@/components/methods/MethodQuickCard";
@@ -38,15 +45,17 @@ export default async function TodayPage() {
 
   const timeZone = await getUserTimeZone();
   const now = new Date();
-  const [topics, mastery, errors, activeSessions, cardsDue, daysToDeadline, rhythm] =
+  const [topics, mastery, errors, activeSessions, cardsDue, deadline, profile, rhythm, usage] =
     await Promise.all([
       getTopics(db, user.id),
       getAllMastery(db, user.id),
       getErrorPatterns(db, user.id, undefined, 100),
       getSessions(db, user.id, "active"),
       getDueFlashcardsCount(db, user.id),
-      getDaysToNearestDeadline(db, user.id, timeZone),
+      getNextDeadline(db, user.id, timeZone),
+      getUserContext(db, user.id),
       getStudyRhythm(db, user.id, timeZone, now),
+      checkRateLimit(db, user.id),
     ]);
 
   const [next, ...later] = buildStudyPlan(
@@ -57,7 +66,7 @@ export default async function TodayPage() {
       completed: rhythm.completed,
       activeSessions,
       cardsDue,
-      daysToDeadline,
+      deadline,
     },
     now,
   );
@@ -67,17 +76,35 @@ export default async function TodayPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-5xl animate-fade-up flex-col gap-8 px-4 py-6 md:gap-10 md:p-12">
-      <header>
-        <p className="text-[14px] font-medium text-ink-secondary">{today(now, timeZone)}</p>
-        <h1 className="mt-1 text-[32px] font-semibold leading-[1.1] tracking-tight text-ink md:text-[44px]">
-          {greeting(hourIn(now, timeZone))}
-          {name && (
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div>
+          <p className="text-[14px] font-medium text-ink-secondary">{today(now, timeZone)}</p>
+          <h1 className="mt-1 text-[32px] font-semibold leading-[1.1] tracking-tight text-ink md:text-[44px]">
+            {greeting(hourIn(now, timeZone))}
+            {name && (
+              <>
+                , <span className="text-brand-gradient">{name}</span>
+              </>
+            )}
+          </h1>
+        </div>
+        <DatesButton
+          dates={upcomingDates(profile?.active_projects ?? [], now, timeZone)}
+          className="inline-flex h-11 max-w-full items-center gap-2 rounded-full border border-black/[0.08] bg-white px-4 text-[14px] font-medium text-ink-secondary shadow-soft transition-colors hover:text-ink"
+        >
+          <CalendarDays className="h-4 w-4 shrink-0 text-spark-deep" strokeWidth={1.5} />
+          {deadline ? (
             <>
-              , <span className="text-brand-gradient">{name}</span>
+              <span className="truncate text-ink">{deadline.name ?? "Tu prueba"}</span>
+              <span className="shrink-0">{formatDaysAhead(deadline.days)}</span>
             </>
+          ) : (
+            "¿Tienes una prueba pronto?"
           )}
-        </h1>
+        </DatesButton>
       </header>
+
+      <UsageNotice used={usage.current} />
 
       {next ? (
         <>

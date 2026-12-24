@@ -14,6 +14,7 @@ import {
   checkRateLimit,
   incrementRateLimit,
 } from "@/lib/spark/queries";
+import { DAILY_AI_LIMIT, LOW_AI_USES } from "@/lib/spark/limits";
 import { emptyUserContext } from "@/lib/spark/user-context";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 import { sseStream, extractJsonPayload, stripJsonBlock } from "@/lib/streaming/sse";
@@ -30,8 +31,6 @@ import type {
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-const RATE_LIMIT_DAILY = 100;
-const RATE_LIMIT_WARN_AT = 80;
 const MAX_TOKENS = 4096;
 
 export async function POST(request: NextRequest, { params }: RouteContext) {
@@ -65,7 +64,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
   // Se revisa el límite antes y se descuenta solo cuando la IA empezó a
   // responder: un fallo nunca gasta el cupo del usuario.
-  const rate = await checkRateLimit(db, user.id, RATE_LIMIT_DAILY);
+  const rate = await checkRateLimit(db, user.id);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Llegaste al límite diario de IA. Mañana puedes seguir." },
@@ -191,11 +190,16 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         if (!quotaCharged) {
           quotaCharged = true;
           const { current } = await incrementRateLimit(db, user.id);
-          if (current >= RATE_LIMIT_WARN_AT && current < RATE_LIMIT_DAILY) {
+          // Se avisa una vez al acercarse y otra en la última, no en cada turno.
+          const left = DAILY_AI_LIMIT - current;
+          if (left === LOW_AI_USES || left === 1) {
             push({
               event: "warning",
               data: {
-                message: `Llevas ${current} de ${RATE_LIMIT_DAILY} mensajes hoy. Te quedan ${RATE_LIMIT_DAILY - current}.`,
+                message:
+                  left === 1
+                    ? "Te queda una respuesta de Nova por hoy. Termina la sesión para ver tu nota."
+                    : `Te quedan ${left} respuestas de Nova por hoy.`,
               },
             });
           }

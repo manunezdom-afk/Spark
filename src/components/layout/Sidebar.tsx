@@ -4,21 +4,22 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ExternalLink, LogOut, User, Zap } from "lucide-react";
 
-import { cn } from "@/lib/utils/cn";
 import { isAnonymousUser, useSparkAuth } from "@/lib/auth/session";
-import { BrandOrb } from "@/components/brand/BrandOrb";
-import { NovaMark } from "@/components/nova/NovaMark";
-import { useNovaAsk } from "@/components/nova/NovaAskProvider";
-import { KAIROS_URL, FOCUS_IOS_URL } from "@/lib/spark/ecosystem";
-import { IOSFocusBanner } from "@/components/layout/IOSFocusBanner";
+import { FOCUS_URL, KAIROS_URL } from "@/lib/spark/ecosystem";
+import { cn } from "@/lib/utils/cn";
 
-import { isActiveSection, SIDEBAR_NAV, TRAIN_HREF } from "./navigation";
+import { SignOutButton } from "@/components/account/SignOutButton";
+import { BrandOrb } from "@/components/brand/BrandOrb";
+import { useAskNova } from "@/components/nova/NovaAskProvider";
+import { NovaMark } from "@/components/nova/NovaMark";
+
+import { isActiveSection, isFocusedRoute, SIDEBAR_NAV, TRAIN_HREF } from "./navigation";
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { signOut, user } = useSparkAuth();
+  const { user } = useSparkAuth();
   const guest = isAnonymousUser(user);
-  const ask = useNovaAsk();
+  const askNova = useAskNova();
 
   return (
     <aside className="scrollbar-thin sticky top-0 hidden h-screen w-[244px] shrink-0 flex-col overflow-y-auto border-r border-black/[0.04] bg-surface-subtle/60 md:flex">
@@ -45,17 +46,19 @@ export function Sidebar() {
           <Zap className="h-4 w-4" strokeWidth={1.5} fill="currentColor" />
           Entrenar
         </Link>
-        <button
-          type="button"
-          onClick={ask.open}
-          className="group flex h-11 items-center gap-2.5 rounded-2xl border border-nova/20 bg-white/80 px-3 text-left text-[13px] font-medium text-ink transition-colors hover:border-nova/40 hover:bg-white"
-        >
-          <NovaMark size={16} />
-          <span className="flex-1">Pregúntale a Nova</span>
-          <kbd className="rounded-md border border-black/[0.08] bg-surface-subtle px-1.5 py-0.5 font-sans text-[11px] text-ink-tertiary">
-            N
-          </kbd>
-        </button>
+        {!isFocusedRoute(pathname) && (
+          <button
+            type="button"
+            onClick={askNova}
+            className="group flex h-11 items-center gap-2.5 rounded-2xl border border-nova/20 bg-white/80 px-3 text-left text-[14px] font-medium text-ink transition-colors hover:border-nova/40 hover:bg-white"
+          >
+            <NovaMark size={16} />
+            <span className="flex-1">Pregúntale a Nova</span>
+            <kbd className="rounded-md border border-black/[0.08] bg-surface-subtle px-1.5 py-0.5 font-sans text-[12px] text-ink-secondary">
+              N
+            </kbd>
+          </button>
+        )}
       </div>
 
       <nav aria-label="Secciones" className="flex flex-1 flex-col gap-1 px-3 py-1">
@@ -92,8 +95,6 @@ export function Sidebar() {
         })}
       </nav>
 
-      <IOSFocusBanner />
-
       {/* Ecosystem footer */}
       <div className="px-3 pb-3 mt-2">
         <div className="text-[11px] font-medium text-ink-tertiary mb-1.5 px-2 tracking-tight">
@@ -101,7 +102,7 @@ export function Sidebar() {
         </div>
         <div className="flex flex-col gap-0.5">
           <EcosystemLink href={KAIROS_URL} label="Kairos" sub="Notas" dot="#A78BFA" />
-          <EcosystemLink href={FOCUS_IOS_URL} label="Focus" sub="Calendario" dot="#5DD2A8" />
+          <EcosystemLink href={FOCUS_URL} label="Focus" sub="Tu día, en el iPhone" dot="#5DD2A8" />
         </div>
       </div>
 
@@ -140,13 +141,10 @@ export function Sidebar() {
             {guest ? "Invitado" : (user?.email ?? "Cuenta")}
           </span>
         </Link>
-        <button
-          onClick={signOut}
-          className="flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] text-ink-tertiary hover:text-ink-secondary hover:bg-white/60 transition-colors w-full"
-        >
-          <LogOut className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+        <SignOutButton className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-white/60 hover:text-ink">
+          <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.5} />
           {guest ? "Salir" : "Cerrar sesión"}
-        </button>
+        </SignOutButton>
       </div>
     </aside>
   );
