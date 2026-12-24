@@ -101,6 +101,44 @@ export function gradeChoices(
   });
 }
 
+const writtenAnswer = (answers: TestAnswer[], questionId: number): string =>
+  answers.find((a) => a.question_id === questionId)?.text_answer?.trim() ?? "";
+
+/** Las preguntas abiertas con algo escrito: las únicas que lee la IA. */
+export function answeredQuestions(questions: TestQuestion[], answers: TestAnswer[]): TestQuestion[] {
+  return questions.filter((q) => writtenAnswer(answers, q.id));
+}
+
+/**
+ * Une las notas de la IA con lo que se escribió. Una pregunta en blanco vale 0
+ * sin consultarla. Null si la IA dejó sin nota alguna respuesta.
+ */
+export function gradeWritten(
+  questions: TestQuestion[],
+  answers: TestAnswer[],
+  grades: { question_id?: unknown; score?: unknown; feedback?: unknown }[],
+): TestQuestionResult[] | null {
+  const results: TestQuestionResult[] = [];
+  for (const { id } of questions) {
+    const answer = writtenAnswer(answers, id);
+    if (!answer) {
+      results.push({ question_id: id, correct: false, score: 0, feedback: "Sin responder." });
+      continue;
+    }
+    const grade = grades.find((g) => Number(g.question_id) === id);
+    const score = Math.round(Number(grade?.score ?? NaN));
+    if (Number.isNaN(score)) return null;
+    results.push({
+      question_id: id,
+      correct: score >= 60,
+      score: Math.max(0, Math.min(100, score)),
+      feedback: typeof grade?.feedback === "string" ? grade.feedback.trim() : "",
+      user_answer: answer,
+    });
+  }
+  return results;
+}
+
 const MAX_FROM_TEST = 5;
 
 /**
@@ -137,7 +175,10 @@ export function reviewFromTest(
       const concepts = question.expected_concepts ?? [];
       return {
         front: question.text,
-        back: [concepts.length ? `Debe incluir: ${concepts.join(", ")}.` : "", result.feedback]
+        back: [
+          concepts.length ? `Debe incluir: ${concepts.join(", ")}.` : "",
+          result.user_answer ? result.feedback : "",
+        ]
           .filter(Boolean)
           .join(" "),
         hint: null,
@@ -152,5 +193,5 @@ export function reviewFromTest(
     };
   });
 
-  return { errors, cards };
+  return { errors, cards: cards.filter((card) => card.back) };
 }

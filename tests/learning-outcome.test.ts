@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { findSimilarError, similarity } from "@/lib/spark/error-matching";
+import { findSameQuestion, findSimilarError, similarity } from "@/lib/spark/error-matching";
 import { masteryChanges, resolveTopicId } from "@/lib/spark/outcome";
-import { gradeChoices, reviewFromTest, sanitizeQuestions, toPublicQuestions } from "@/lib/spark/test-grading";
+import {
+  answeredQuestions,
+  gradeChoices,
+  gradeWritten,
+  reviewFromTest,
+  sanitizeQuestions,
+  toPublicQuestions,
+} from "@/lib/spark/test-grading";
 import { buildEvaluatorPrompt, parseEvaluation } from "@/modules/spark/prompts/evaluator";
 import type { EngineContext, SparkTopic } from "@/modules/spark/types";
 import { clipMaterial } from "@/modules/spark/material";
@@ -61,6 +68,13 @@ describe("errores repetidos", () => {
     expect(findSimilarError("No distingue costo fijo de variable", known)).toBeNull();
     expect(similarity("", "algo")).toBe(0);
   });
+  it("no junta cosas distintas que se escriben casi igual", () => {
+    const phases = [{ description: "Confunde la fase G1 con otra" }];
+    expect(findSimilarError("Confunde la fase G2 con otra", phases)).toBeNull();
+    const asked = [{ description: "¿Cuál es la derivada de x² + 5?" }];
+    expect(findSameQuestion("¿Cuál es la derivada de x² − 5?", asked)).toBeNull();
+    expect(findSameQuestion("¿Cuál es la  derivada de x² + 5? ", asked)).toBe(asked[0]);
+  });
   it("ubica el tema por su título y si no, usa el primero", () => {
     const topics = [{ id: "a", title: "Luz" }, { id: "b", title: "Agua" }] as SparkTopic[];
     expect(resolveTopicId(" agua ", topics)).toBe("b");
@@ -98,6 +112,24 @@ describe("pruebas", () => {
     const review = reviewFromTest("alternativas", questions, results);
     expect(review.cards).toEqual([{ front: "¿Qué pesa más?", back: "Riesgo. El riesgo", hint: null, topic: null }]);
     expect(review.errors[0].example).toMatch(/^Respondiste: «/);
+  });
+
+  it("en desarrollo, una respuesta en blanco vale 0 aunque la IA le ponga nota", () => {
+    const questions = [1, 2].map((id) => ({ id, text: `Pregunta ${id}`, expected_concepts: ["causa"] }));
+    const answers = [{ question_id: 1, text_answer: "Porque sube el riesgo" }, { question_id: 2, text_answer: "  " }];
+    expect(answeredQuestions(questions, answers).map((q) => q.id)).toEqual([1]);
+    const grades = [
+      { question_id: "1", score: 81.6, feedback: " Bien " },
+      { question_id: 2, score: 45, feedback: "Faltó la causa" },
+    ];
+    expect(gradeWritten(questions, answers, grades)).toEqual([
+      { question_id: 1, correct: true, score: 82, feedback: "Bien", user_answer: "Porque sube el riesgo" },
+      { question_id: 2, correct: false, score: 0, feedback: "Sin responder." },
+    ]);
+    const review = reviewFromTest("desarrollo", questions, gradeWritten(questions, answers, grades) ?? [], answers);
+    expect(review.cards).toEqual([{ front: "Pregunta 2", back: "Debe incluir: causa.", hint: null, topic: null }]);
+    // Sin nota para algo que sí respondió, se corrige de nuevo en vez de regalarle un 0.
+    expect(gradeWritten(questions, answers, [])).toBeNull();
   });
 
   it("verdadero o falso siempre queda con dos opciones fijas", () => {

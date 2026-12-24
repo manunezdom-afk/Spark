@@ -82,7 +82,7 @@ export function ProfileForm({ initial }: { initial: ProfileDraft }) {
           id={`${id}-notes`}
           rows={3}
           maxLength={2000}
-          placeholder="Me cuesta la estadística y quiero llegar tranquilo al examen final."
+          placeholder="Me cuesta la estadística y quiero llegar bien al examen final."
           value={draft.custom_context}
           onChange={(e) => setDraft({ ...draft, custom_context: e.target.value })}
         />

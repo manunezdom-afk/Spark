@@ -94,7 +94,7 @@ function ReviewItem({
             {result.correct_answer}
           </Row>
         )}
-        {written && <Row label="Nova">{result.feedback}</Row>}
+        {written && result.user_answer && result.feedback && <Row label="Nova">{result.feedback}</Row>}
         {written && !correct && question.expected_concepts && question.expected_concepts.length > 0 && (
           <Row label="Se esperaba">{question.expected_concepts.join(", ")}</Row>
         )}

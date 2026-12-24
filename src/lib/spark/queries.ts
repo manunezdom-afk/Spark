@@ -11,7 +11,7 @@ import type {
   SparkErrorPattern,
 } from '@/modules/spark/types';
 
-import { findSimilarError } from '@/lib/spark/error-matching';
+import type { ErrorMatcher } from '@/lib/spark/error-matching';
 import { DAILY_AI_LIMIT } from '@/lib/spark/limits';
 import { nearestDeadline, nextOwnDeadline, type Deadline } from '@/lib/spark/user-context';
 import { daysUntil } from '@/lib/time/days';
@@ -426,7 +426,7 @@ export async function getErrorPatterns(
 /**
  * Guarda los huecos detectados en una sesión o prueba. Si el usuario ya
  * tenía uno parecido en el mismo tema, sube su frecuencia (y lo reabre si
- * estaba superado) en vez de duplicarlo.
+ * estaba superado) en vez de duplicarlo. `findKnown` decide cuál es el mismo.
  */
 export async function recordErrorPatterns(
   db: Client,
@@ -436,7 +436,8 @@ export async function recordErrorPatterns(
     error_type: SparkErrorPattern['error_type'];
     description: string;
     example: string | null;
-  }[]
+  }[],
+  findKnown: ErrorMatcher
 ): Promise<void> {
   if (!errors.length) return;
   const { data } = await db
@@ -447,7 +448,7 @@ export async function recordErrorPatterns(
   const now = new Date().toISOString();
 
   for (const item of errors) {
-    const match = findSimilarError(
+    const match = findKnown(
       item.description,
       known.filter((k) => k.topic_id === item.topic_id)
     );

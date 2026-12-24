@@ -90,7 +90,7 @@ export function TopicPicker({
           value={text}
           rows={summary ? 5 : 1}
           disabled={busy}
-          placeholder={options.length ? "Busca, escribe un tema nuevo o pega apuntes" : "Escribe un tema o pega tus apuntes"}
+          placeholder={options.length ? "Busca, escribe o pega apuntes" : "Escribe un tema o pega tus apuntes"}
           className="w-full resize-none bg-transparent py-3.5 text-[16px] leading-snug text-ink outline-none placeholder:text-ink-tertiary disabled:opacity-60"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

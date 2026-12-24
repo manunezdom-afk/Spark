@@ -10,7 +10,12 @@ import {
   incrementRateLimit,
 } from '@/lib/spark/queries';
 import { saveLearningOutcome } from '@/lib/spark/outcome';
-import { gradeChoices, reviewFromTest } from '@/lib/spark/test-grading';
+import {
+  answeredQuestions,
+  gradeChoices,
+  gradeWritten,
+  reviewFromTest,
+} from '@/lib/spark/test-grading';
 import { buildDesarrolloEvaluationPrompt } from '@/lib/spark/test-prompts';
 import { extractJsonPayload } from '@/lib/streaming/sse';
 
@@ -29,12 +34,12 @@ interface SubmitRequest {
 const average = (values: number[]) =>
   values.length ? Math.round(values.reduce((sum, v) => sum + v, 0) / values.length) : 0;
 
-/** Corrige las preguntas abiertas con IA. Una sin responder vale 0. */
-async function gradeWritten(
+/** Corrige con IA las preguntas abiertas que tienen respuesta. */
+async function gradeWithAI(
   questions: TestQuestion[],
   answers: TestAnswer[],
 ): Promise<{ results: TestQuestionResult[]; feedback: string }> {
-  const { system, user } = buildDesarrolloEvaluationPrompt(questions, answers);
+  const { system, user } = buildDesarrolloEvaluationPrompt(answeredQuestions(questions, answers), answers);
   const response = await getClaudeClient().messages.create({
     model: FAST_MODEL,
     max_tokens: 4000,
@@ -45,21 +50,10 @@ async function gradeWritten(
     results?: { question_id: number; score: number; feedback: string }[];
     overall_feedback?: string;
   }>(readText(response));
-  if (!parsed?.results?.length) {
+  const results = parsed?.results && gradeWritten(questions, answers, parsed.results);
+  if (!results) {
     throw new UserFacingError('No pude corregir tu prueba. Intenta enviarla de nuevo.');
   }
-
-  const results = questions.map((q): TestQuestionResult => {
-    const graded = parsed.results?.find((r) => Number(r.question_id) === q.id);
-    const score = Math.max(0, Math.min(100, Math.round(Number(graded?.score) || 0)));
-    return {
-      question_id: q.id,
-      correct: score >= 60,
-      score,
-      feedback: graded?.feedback?.trim() || 'Sin comentario para esta respuesta.',
-      user_answer: answers.find((a) => a.question_id === q.id)?.text_answer?.trim() || undefined,
-    };
-  });
   return { results, feedback: parsed.overall_feedback?.trim() ?? '' };
 }
 
@@ -95,18 +89,19 @@ export async function POST(request: NextRequest) {
   const answers = Array.isArray(body.answers) ? body.answers : [];
 
   let results: TestQuestionResult[];
-  let feedback: string;
-  if (testType === 'desarrollo') {
+  let feedback = '';
+  if (testType !== 'desarrollo') {
+    results = gradeChoices(questions, answers);
+  } else if (!answeredQuestions(questions, answers).length) {
+    results = gradeWritten(questions, answers, []) ?? [];
+  } else {
     try {
-      ({ results, feedback } = await gradeWritten(questions, answers));
+      ({ results, feedback } = await gradeWithAI(questions, answers));
       await incrementRateLimit(db, user.id);
     } catch (err) {
       console.error('[tests/submit] falló la corrección', { sessionId: session.id, err });
       return NextResponse.json({ error: friendlyAIError(err) }, { status: 502 });
     }
-  } else {
-    results = gradeChoices(questions, answers);
-    feedback = '';
   }
 
   const score = average(results.map((r) => r.score));

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, ChevronDown, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ChevronDown, ClipboardList, Loader2 } from "lucide-react";
 
 import { chooseMethods, type TopicOption } from "@/lib/spark/study-plan";
 
@@ -113,6 +114,22 @@ export function SessionSetup({
 
       <SetupSection title="¿Cómo?">
         <MethodPicker value={engine} recommended={recommended} onChange={setChosen} />
+        {/* En el teléfono las pruebas no tienen pestaña propia: se llega desde aquí. */}
+        <Link
+          href={`/tests/new?${used.map((o) => `topic=${o.topic.id}`).join("&")}`}
+          className="mt-5 flex items-center gap-3.5 rounded-3xl border border-black/[0.06] bg-white/80 p-4 md:hidden"
+        >
+          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800">
+            <ClipboardList className="h-5 w-5" strokeWidth={1.5} aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-semibold tracking-tight text-ink">Mejor una prueba</span>
+            <span className="mt-0.5 block text-[14px] leading-snug text-ink-secondary">
+              Preguntas con nota para saber cuánto sabes.
+            </span>
+          </span>
+          <ArrowRight className="h-5 w-5 shrink-0 text-ink-tertiary" strokeWidth={1.5} aria-hidden />
+        </Link>
       </SetupSection>
 
       {engine === "roleplay" && (
@@ -146,7 +163,7 @@ export function SessionSetup({
 
       <SetupBar
         title={problem ?? used.map((o) => o.topic.title).join(" + ")}
-        detail={`${ENGINE_LABELS[engine]} · unos ${METHOD_MINUTES[engine]} min`}
+        detail={`${ENGINE_LABELS[engine]} · ${METHOD_MINUTES[engine]} min`}
       >
         <Button
           variant="spark"

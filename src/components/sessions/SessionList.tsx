@@ -47,7 +47,7 @@ export function SessionList({
                 <span className="block truncate text-[15px] font-medium text-ink">
                   {names ? names.join(" · ") || "Tema borrado" : method}
                 </span>
-                <span className="block truncate text-[13px] text-ink-secondary">
+                <span className="line-clamp-2 text-[13px] leading-snug text-ink-secondary">
                   {names ? `${method} · ${when}` : when}
                 </span>
               </span>
@@ -57,7 +57,7 @@ export function SessionList({
                 <span className="shrink-0 text-[13px] font-semibold text-spark-deep">Continuar</span>
               )}
               <ArrowRight
-                className="h-4 w-4 shrink-0 text-ink-tertiary transition-transform group-hover:translate-x-0.5"
+                className="hidden h-4 w-4 shrink-0 text-ink-tertiary transition-transform group-hover:translate-x-0.5 sm:block"
                 strokeWidth={1.5}
                 aria-hidden
               />

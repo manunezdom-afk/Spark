@@ -184,7 +184,7 @@ function Opening({ session, round, engine }: RoundProps) {
         engine="devils_advocate"
         draftKey={`${session.id}:postura`}
         label="Tu postura, en una frase"
-        placeholder="Una idea discutible que estés dispuesto a sostener."
+        placeholder="Una idea discutible que puedas sostener."
         cta="Sostener esta postura"
         busy={engine.status === "streaming"}
         onSubmit={engine.send}

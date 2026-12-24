@@ -7,6 +7,7 @@ import { hexToRgba } from "@/lib/utils/color";
 
 import { RichText } from "@/components/ui/rich-text";
 
+import { ROLEPLAY_SCENARIOS } from "@/modules/spark/engines/scenarios";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
 import { CASE_ACTS, readCase, type CaseAct } from "@/modules/spark/progress";
 import type { SparkLearningSession, SparkSessionTurn, SparkTopic } from "@/modules/spark/types";
@@ -117,6 +118,12 @@ export function RealCaseExperience({
 /** Con quién hablas y por qué: siempre a la vista. */
 function PersonaBanner({ persona, scenario }: { persona: string | null; scenario: string | null }) {
   if (!persona && !scenario) return null;
+  // Los personajes de la lista se muestran con su nombre: su texto completo son
+  // instrucciones para Nova.
+  const listed = ROLEPLAY_SCENARIOS.find((item) => item.persona === persona);
+  const name = listed?.label ?? persona;
+  const detail = listed?.description ?? scenario;
+  const Icon = listed?.Icon ?? UserRound;
   return (
     <section
       className="relative flex items-center gap-4 overflow-hidden rounded-3xl border p-4 md:gap-5 md:p-5"
@@ -131,20 +138,22 @@ function PersonaBanner({ persona, scenario }: { persona: string | null; scenario
           className="absolute inset-2 inline-flex items-center justify-center rounded-full text-white shadow-soft"
           style={{ background: theme.coachGradient }}
         >
-          <UserRound className="h-6 w-6 md:h-7 md:w-7" strokeWidth={1.5} />
+          <Icon className="h-6 w-6 md:h-7 md:w-7" strokeWidth={1.5} />
         </span>
       </span>
       <div className="min-w-0">
         <p className="text-[12px] font-semibold" style={{ color: theme.ink }}>
           Estás hablando con
         </p>
-        {persona && (
-          <p className="text-[16px] font-semibold leading-snug tracking-tight text-ink md:text-[18px]">
-            {persona}
+        {name && (
+          <p className="line-clamp-3 text-[16px] font-semibold leading-snug tracking-tight text-ink md:text-[18px]">
+            {name}
           </p>
         )}
-        {scenario && (
-          <p className="mt-0.5 text-[14px] leading-relaxed text-ink-secondary">{scenario}</p>
+        {detail && (
+          <p className="mt-0.5 line-clamp-3 text-[14px] leading-relaxed text-ink-secondary">
+            {detail}
+          </p>
         )}
       </div>
     </section>

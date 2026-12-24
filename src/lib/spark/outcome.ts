@@ -3,6 +3,7 @@
 // y las tarjetas para repasar. Lo usan /api/sessions/[id]/complete y
 // /api/tests/submit.
 
+import { findSameQuestion, findSimilarError } from "@/lib/spark/error-matching";
 import {
   appendTurn,
   completeSession,
@@ -12,6 +13,7 @@ import {
   setErrorPatternResolved,
   upsertMasteryState,
 } from "@/lib/spark/queries";
+import { isTest } from "@/lib/spark/study-plan";
 import { scoreToQuality, sm2 } from "@/modules/spark/scheduler/sm2";
 import type {
   DetectedCard,
@@ -136,7 +138,12 @@ export async function saveLearningOutcome(
     for (const id of outcome.overcomeIds ?? []) {
       await setErrorPatternResolved(db, userId, id, true);
     }
-    await recordErrorPatterns(db, userId, errorRows);
+    await recordErrorPatterns(
+      db,
+      userId,
+      errorRows,
+      isTest(session.engine) ? findSameQuestion : findSimilarError,
+    );
   };
 
   // Cada parte se guarda por separado: si una falla, no arrastra al resto.

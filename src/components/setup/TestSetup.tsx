@@ -128,7 +128,7 @@ export function TestSetup({
 
       <SetupBar
         title={busy ? "Nova está escribiendo tus preguntas…" : names.join(" + ") || "Elige un tema"}
-        detail={`${info.label} · ${count} ${count === 1 ? "pregunta" : "preguntas"} · unos ${Math.max(1, Math.round((count * info.secondsPerQuestion) / 60))} min`}
+        detail={`${info.label} · ${count} ${count === 1 ? "pregunta" : "preguntas"} · ${Math.max(1, Math.round((count * info.secondsPerQuestion) / 60))} min`}
       >
         <Button
           variant="spark"

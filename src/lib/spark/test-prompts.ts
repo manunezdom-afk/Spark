@@ -138,7 +138,7 @@ Para cada pregunta asigna:
 
 Al final incluye overall_score (promedio redondeado) y overall_feedback (1 a 2 oraciones de resumen).
 
-Si el estudiante no respondió algo, el score es 0 y el feedback indica que no hubo respuesta.
+Si la respuesta es «no sé» o no dice nada sobre la pregunta, el score es 0.
 
 Responde EXCLUSIVAMENTE con este JSON:
 \`\`\`json
@@ -158,8 +158,7 @@ Responde EXCLUSIVAMENTE con este JSON:
 
   const pairs = questions
     .map((q) => {
-      const ans = answers.find((a) => a.question_id === q.id);
-      const respuesta = ans?.text_answer?.trim() || '[Sin respuesta]';
+      const respuesta = answers.find((a) => a.question_id === q.id)?.text_answer?.trim();
       return `PREGUNTA ${q.id}: ${q.text}\nConceptos esperados: ${(q.expected_concepts ?? []).join(', ')}\nRESPUESTA DEL ESTUDIANTE:\n${respuesta}`;
     })
     .join('\n\n---\n\n');

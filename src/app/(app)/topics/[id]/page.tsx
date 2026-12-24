@@ -91,7 +91,9 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
   const facts = [
     topicStage(level),
     level.sessions > 0 && `${level.sessions} ${level.sessions === 1 ? "sesión" : "sesiones"}`,
-    due ? "Le toca repaso" : nextReview && nextReviewLabel(nextReview, now, timeZone),
+    due || dueCards.length
+      ? "Le toca repaso"
+      : nextReview && nextReviewLabel(nextReview, now, timeZone),
   ];
 
   return (
