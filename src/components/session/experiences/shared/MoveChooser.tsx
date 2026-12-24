@@ -26,7 +26,8 @@ export function MoveChooser<T extends Move>({
   engine: LearningEngine;
   legend: string;
   moves: readonly T[];
-  value: T;
+  /** null: todavía no eligió. */
+  value: T | null;
   /** Vive en media columna: dos por fila aunque la pantalla sea ancha. */
   narrow?: boolean;
   disabled?: boolean;
@@ -38,7 +39,7 @@ export function MoveChooser<T extends Move>({
       <legend className="mb-2 text-[13px] font-semibold text-ink-secondary">{legend}</legend>
       <div className={cn("grid grid-cols-2 gap-2", !narrow && "lg:grid-cols-4")}>
         {moves.map((move) => {
-          const active = move.tag === value.tag;
+          const active = move.tag === value?.tag;
           const Icon = move.Icon;
           return (
             <label

@@ -21,6 +21,8 @@ interface AnswerBoxProps {
   placeholder: string;
   cta: string;
   busy: boolean;
+  /** Lo que falta elegir antes de enviar: mientras tanto, lo dice el botón. */
+  missing?: string | null;
   /** Va entre la etiqueta y el campo (elegir una jugada, por ejemplo). */
   children?: ReactNode;
   /** Acción secundaria, a la izquierda del botón. */
@@ -41,6 +43,7 @@ function Box({
   placeholder,
   cta,
   busy,
+  missing,
   children,
   secondary,
   onSubmit,
@@ -49,7 +52,7 @@ function Box({
   const id = useId();
   const ref = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useDraft(draftKey);
-  const ready = text.trim().length > 0 && !busy;
+  const ready = text.trim().length > 0 && !busy && !missing;
 
   // Con teclado físico se puede escribir de inmediato. En el teléfono no: el
   // teclado taparía la pregunta que se acaba de recibir.
@@ -110,7 +113,7 @@ function Box({
           className="w-full text-white sm:w-auto"
           style={{ background: theme.coachGradient }}
         >
-          {busy ? "Enviando…" : cta}
+          {busy ? "Enviando…" : (missing ?? cta)}
           <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
         </Button>
       </div>

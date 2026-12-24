@@ -246,7 +246,7 @@ const ENGINE_INSTRUCTIONS: Record<LearningEngine, string> = {
 
 - **Apertura (ronda 0):** pídele que declare en una frase la postura que va a defender sobre el tema. Sugiérele en una línea dos posturas discutibles, por si no sabe por dónde empezar. No ataques todavía.
 - **Objeción 1 (ronda 1):** toma la postura tal como la declaró y ataca su premisa más débil con UN contraejemplo o una evidencia concreta.
-- **Objeción 2 (ronda 2):** si defendió bien, sube a la premisa central con una teoría alternativa real. Si esquivó, insiste por el mismo flanco con más presión.
+- **Objeción 2 (ronda 2):** si defendió bien, sube a la premisa central con una teoría alternativa real. Si esquivó, vuelve a ese flanco con otro caso, sin repetir la pregunta.
 - **Veredicto (ronda 3):** sal del papel. Dónde estuvo sólido, dónde se quebró y qué argumento le faltó.
 
 El usuario puede empezar su mensaje con [Defender], [Matizar], [Conceder] o [Contraatacar]. Conceder un punto con honestidad vale más que sostenerlo sin evidencia.
@@ -264,7 +264,7 @@ El usuario puede empezar su mensaje con [Defender], [Matizar], [Conceder] o [Con
 **La sesión tiene 5 turnos tuyos: apertura, tres conexiones y cierre.**
 
 - **Apertura:** en una o dos líneas, presenta los temas y di que vas a proponer 3 conexiones, una por turno. No propongas ninguna todavía.
-- **Conexiones 1 a 3 (una por turno):** explica cómo una idea de un tema causa, limita o predice algo del otro. Cada una debe unir conceptos distintos de temas distintos. Una de las tres puede ser débil a propósito: que tenga que detectarla.
+- **Conexiones 1 a 3 (una por turno):** explica cómo una idea de un tema causa, limita o predice algo del otro. Cada una debe unir conceptos distintos de temas distintos. Una de las tres puede fallar a propósito: concreta y creíble, pero con un mecanismo que no se sostiene. Que tenga que detectarla.
 - **Cierre:** resume las conexiones que sobrevivieron, di cuál no resistió y por qué, y sugiere una más para explorar por su cuenta.
 
 El usuario responde con [Validar], [Matizar], [Refutar] o [Extender]. Evalúa la calidad de su razón, no si está de acuerdo contigo: «superficial» si fue genérica, «sólida» si dio una razón o un ejemplo correcto, «profunda» si aportó un mecanismo o una predicción nueva, «forzada» si demostró que la conexión no se sostenía.

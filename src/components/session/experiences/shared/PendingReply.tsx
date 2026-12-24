@@ -1,6 +1,7 @@
 import { stripJsonBlock } from "@/lib/streaming/sse";
 import { cn } from "@/lib/utils/cn";
 import { hexToRgba } from "@/lib/utils/color";
+import { closeMarks } from "@/lib/utils/text";
 
 import { RichText } from "@/components/ui/rich-text";
 
@@ -27,7 +28,7 @@ export function PendingReply({
   textClassName?: string;
 }) {
   const theme = getEngineTheme(engine);
-  const text = stripJsonBlock(streamingText);
+  const text = closeMarks(stripJsonBlock(streamingText));
   return (
     <div className="flex flex-col gap-5">
       {answer && <UserResponseBubble text={answer} engine={engine} />}

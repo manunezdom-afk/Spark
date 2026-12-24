@@ -15,12 +15,13 @@ import {
   getUserContext,
   spendAiUse,
 } from "@/lib/spark/queries";
-import { rankTopics } from "@/lib/spark/study-plan";
+import { buildStudyPlan, rankTopics } from "@/lib/spark/study-plan";
 import { topicNeed } from "@/lib/spark/topic-status";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { formatDaysAhead } from "@/lib/time/relative";
 import { getUserTimeZone } from "@/lib/time/user-zone";
 
+import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import { clipMaterial } from "@/modules/spark/material";
 
 interface Exchange {
@@ -58,10 +59,18 @@ export async function POST(req: Request) {
   const usage = await getAiUsage(db, user);
   if (!usage.left) return NextResponse.json({ error: limitMessage(usage) }, { status: 429 });
 
-  const context = await describeSituation(db, user.id, body.topicId).catch((err: unknown) => {
+  const situation = await describeSituation(db, user.id, body.topicId).catch((err: unknown) => {
     console.error("[nova/ask] no se pudo reunir el contexto", err);
     return "(Sus datos no están disponibles en este momento.)";
   });
+  const context = [
+    `- Respuestas de Nova que le quedan hoy: ${usage.left} de ${usage.limit}`,
+    usage.guest && "- Está usando Spark sin cuenta.",
+    body.label && `- Está mirando: ${body.label.slice(0, 80)}`,
+    situation,
+  ]
+    .filter(Boolean)
+    .join("\n");
   const history = (Array.isArray(body.history) ? body.history : [])
     .filter((h) => typeof h?.question === "string" && typeof h?.answer === "string" && h.question && h.answer)
     .slice(-MAX_HISTORY)
@@ -74,7 +83,7 @@ export async function POST(req: Request) {
     const message = await getClaudeClient().messages.create({
       model: FAST_MODEL,
       max_tokens: 700,
-      system: `${NOVA_HELP_SYSTEM}\n\n# ESTA PERSONA\n${context}${body.label ? `\n- Está mirando: ${body.label.slice(0, 80)}` : ""}`,
+      system: `${NOVA_HELP_SYSTEM}\n\n# ESTA PERSONA\n${context}`,
       messages: [...history, { role: "user", content: question }],
     });
     await spendAiUse(db, user);
@@ -93,19 +102,27 @@ type Client = Awaited<ReturnType<typeof getSupabaseServerClient>>;
 /** Lo que Nova necesita saber de la persona para aconsejarla. */
 async function describeSituation(db: Client, userId: string, topicId?: string): Promise<string> {
   const now = new Date();
-  const [profile, topics, mastery, errors, cardsDue, deadline, active] = await Promise.all([
+  const [profile, topics, mastery, errors, cardsDue, deadline, sessions] = await Promise.all([
     getUserContext(db, userId),
     getTopics(db, userId),
     getAllMastery(db, userId),
     getErrorPatterns(db, userId, undefined, 100),
     getDueFlashcardsCount(db, userId),
     getNextDeadline(db, userId, await getUserTimeZone()),
-    getSessions(db, userId, "active"),
+    getSessions(db, userId),
   ]);
-  const own = rankTopics(
-    { topics: topics.filter((t) => !t.is_demo), mastery, errors, completed: [] },
-    now,
-  );
+  const snapshot = {
+    topics,
+    mastery,
+    errors,
+    cardsDue,
+    deadline,
+    activeSessions: sessions.filter((s) => s.status === "active"),
+    completed: sessions.filter((s) => s.status === "completed"),
+  };
+  // Lo mismo que ve en Hoy: Nova y la pantalla no pueden aconsejar distinto.
+  const [next] = buildStudyPlan(snapshot, now);
+  const own = rankTopics({ ...snapshot, topics: topics.filter((t) => !t.is_demo) }, now);
 
   const career = [profile?.career, profile?.user_role].filter(Boolean).join(", ");
   const lines = [
@@ -113,7 +130,9 @@ async function describeSituation(db: Client, userId: string, topicId?: string): 
     profile?.custom_context && `- Notas suyas: ${profile.custom_context.slice(0, 600)}`,
     deadline && `- Próxima prueba o entrega: ${deadline.name ?? "sin nombre"}, ${formatDaysAhead(deadline.days)}`,
     `- Tarjetas que tocan hoy: ${cardsDue}`,
-    active.length > 0 && `- Sesiones a medias: ${active.length}`,
+    snapshot.activeSessions.length > 0 && `- Sesiones a medias: ${snapshot.activeSessions.length}`,
+    next &&
+      `- Lo primero que le propone la pantalla Hoy: «${next.title}»${next.engine ? ` (${ENGINE_LABELS[next.engine]})` : ""}. ${next.reason}`,
     own.length === 0
       ? "- Todavía no tiene temas propios: puede escribir uno o pegar sus apuntes en Hoy."
       : `- Sus temas, el que más lo necesita primero:\n${own

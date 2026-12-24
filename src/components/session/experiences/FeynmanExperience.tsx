@@ -24,6 +24,7 @@ import { PastSteps } from "./shared/PastSteps";
 import { PendingReply } from "./shared/PendingReply";
 
 const theme = getEngineTheme("feynman");
+const FAREWELL = "text-[17px] font-medium text-ink md:text-[19px]";
 
 /** Método Feynman: si un niño lo entiende, tú también lo entendiste. */
 export function FeynmanExperience({
@@ -102,6 +103,7 @@ export function FeynmanExperience({
               engine="feynman"
               answer={engine.pending}
               streamingText={engine.streamingText}
+              textClassName={rounds.length === FEYNMAN_ROUNDS.length - 1 ? FAREWELL : undefined}
             />
           )
         )}
@@ -183,7 +185,7 @@ function Closing({ round, last }: { round: FeynmanRound; last: FeynmanRound | un
       <div className="flex flex-col gap-5 md:flex-row md:items-center md:gap-7">
         <Child happy={(last?.simplicity ?? 100) >= 45} />
         <div className="min-w-0 flex-1">
-          <RichText text={round.text} className="text-[17px] font-medium text-ink md:text-[19px]" />
+          <RichText text={round.text} className={FAREWELL} />
           <p className="mt-4 text-[14px] leading-relaxed text-ink-secondary">
             Compara su versión con la tuya: lo que falte ahí es lo que todavía te cuesta explicar.
           </p>

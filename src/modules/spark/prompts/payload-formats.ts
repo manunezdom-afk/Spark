@@ -49,7 +49,7 @@ ${fence(`
 
 - \`errors\` va primero y lleva exactamente 3 elementos. \`position_hint\` es falso y \`correct_version\` lo desmiente: nunca dicen lo mismo.
 - El texto contiene cada \`position_hint\` copiado palabra por palabra (5 a 12 palabras), en oraciones distintas.
-- El texto va SOLO dentro del JSON. Fuera del bloque escribe una o dos líneas de presentación: no repitas el texto ni adelantes dónde están los errores.
+- Fuera del bloque, solo una o dos líneas de presentación, sin adelantar dónde están los errores. El texto que hay que revisar va únicamente en \`text_with_errors\`.
 - En el veredicto no incluyas ningún JSON.`,
 
   devils_advocate: `
@@ -68,9 +68,9 @@ ${fence(`
 }
 `)}
 
-- Fuera del bloque: la objeción, en dos a cuatro oraciones. La pregunta va solo en \`closing_question\`.
+- Fuera del bloque: la objeción, en dos a cuatro oraciones (en la apertura, las dos posturas que le sugieres). La pregunta va solo en \`closing_question\`.
 - \`round\`: 0 en la apertura, 1 y 2 en las objeciones, 3 en el veredicto.
-- \`solidity_score\`: entero 0–100 sobre la respuesta anterior (null en la ronda 0).
+- \`solidity_score\`: entero 0–100 sobre la respuesta anterior. En la ronda 0, null, igual que \`prior_defense_note\`.
 - Veredicto: \`"round": 3\`, \`"attack_label": "Veredicto"\`, \`"closing_question": ""\`, \`"is_verdict": true\` y, en \`verdict\`, el balance del debate en una oración. El análisis va fuera del bloque.`,
 
   bridge_builder: `
@@ -88,9 +88,9 @@ ${fence(`
 }
 `)}
 
-- Fuera del bloque: cómo funciona la conexión, en dos a cuatro oraciones. No preguntes si se sostiene: eso ya lo pregunta la pantalla.
+- Fuera del bloque: cómo funciona la conexión, en dos a cuatro oraciones (en la apertura, solo la presentación). No preguntes si se sostiene: eso ya lo pregunta la pantalla.
 - Apertura: \`"proposal_index": 0\` y los demás campos en null.
-- \`prior_quality\` evalúa la conexión ANTERIOR tras el veredicto del usuario: "superficial", "sólida", "profunda" o "forzada".
+- \`prior_quality\` evalúa la conexión ANTERIOR tras el veredicto del usuario: "superficial", "sólida", "profunda" o "forzada". En la primera, null.
 
 El cierre termina con este otro bloque, y con ningún otro:
 

@@ -45,7 +45,7 @@ interface Verdict extends Move {
   placeholder: string;
 }
 
-const VERDICTS: readonly [Verdict, ...Verdict[]] = [
+const VERDICTS: readonly Verdict[] = [
   {
     tag: "Validar",
     hint: "Se sostiene",
@@ -174,7 +174,8 @@ function Proposal({
   busy: boolean;
   onSubmit: (text: string) => Promise<boolean>;
 }) {
-  const [verdict, setVerdict] = useState<Verdict>(VERDICTS[0]);
+  // Sin nada marcado: decidir si se sostiene es el ejercicio.
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
   const { proposal } = bridge;
   const structured = Boolean(proposal?.concept_a && proposal.concept_b);
   // La pregunta la hace la propia pantalla, junto a las opciones.
@@ -204,10 +205,11 @@ function Proposal({
         engine="bridge_builder"
         draftKey={draftKey}
         label="¿Por qué?"
-        placeholder={verdict.placeholder}
+        placeholder={verdict?.placeholder ?? "Primero elige una opción. Después, da tu razón."}
         cta="Responder"
+        missing={verdict ? null : "Elige si se sostiene"}
         busy={busy}
-        onSubmit={(answer) => onSubmit(withMove(verdict, answer))}
+        onSubmit={async (answer) => verdict !== null && (await onSubmit(withMove(verdict, answer)))}
       >
         <MoveChooser
           engine="bridge_builder"

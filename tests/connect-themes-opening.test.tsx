@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ConnectThemesExperience } from "@/components/session/experiences/ConnectThemesExperience";
@@ -106,5 +106,31 @@ describe("ConnectThemesExperience", () => {
     expect(
       screen.getByRole("button", { name: /empezar conexiones/i }),
     ).toBeTruthy();
+  });
+
+  it("no marca ningún veredicto: decidirlo es el ejercicio", () => {
+    const opening = buildOpeningTurn();
+    const started = { ...opening, id: "turn_2", role: "user" as const, content: "Empecemos", payload: null, turn_index: 1 };
+    const proposal: BridgeProposalPayload = {
+      type: "bridge_proposal",
+      proposal_index: 1,
+      concept_a: "Prueba social",
+      concept_b: "Interacción",
+      mechanism: "Ver que otros aprueban reduce el riesgo.",
+      prediction: null,
+      prior_quality: null,
+    };
+    render(
+      <ConnectThemesExperience
+        session={{ ...buildSession(), id: "sess_bridge_2" }}
+        topics={topics}
+        initialTurns={[opening, started, { ...opening, id: "turn_3", content: "Mira esto.", payload: proposal, turn_index: 2 }]}
+      />,
+    );
+
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "No siempre." } });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /elige si se sostiene/i }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /refutar/i }));
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: /responder/i }).disabled).toBe(false);
   });
 });

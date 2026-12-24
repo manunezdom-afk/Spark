@@ -24,7 +24,7 @@ const SCRIPTS: Record<LearningEngine, readonly string[]> = {
   devils_advocate: [
     "Ronda 0, apertura: pídele su postura.",
     "Ronda 1: ataca la postura tal como la declaró. No le pidas que la confirme ni la ajuste.",
-    "Ronda 2: la segunda objeción, distinta de la primera.",
+    "Ronda 2: la segunda objeción, con un argumento nuevo.",
     "Ronda 3, veredicto: fuera del papel y sin preguntas.",
   ],
   bridge_builder: [
@@ -37,7 +37,7 @@ const SCRIPTS: Record<LearningEngine, readonly string[]> = {
   roleplay: [
     "Acto 1, apertura.",
     "Acto 2, tensión: la escena avanza con lo que hizo, aunque haya sido poco. No repitas la decisión anterior.",
-    "Acto 3, decisión: tiene que elegir una sola opción y defenderla.",
+    "Acto 3, decisión: un dilema nuevo; tiene que elegir una sola opción y defenderla.",
     "Acto 4, cierre: fuera del personaje y sin preguntas.",
   ],
   feynman: [
