@@ -1,4 +1,5 @@
 import { stripJsonBlock } from "@/lib/streaming/sse";
+import { cn } from "@/lib/utils/cn";
 import { hexToRgba } from "@/lib/utils/color";
 
 import { RichText } from "@/components/ui/rich-text";
@@ -15,12 +16,15 @@ export function PendingReply({
   answer,
   streamingText,
   label,
+  textClassName = "text-[15px] text-ink-secondary",
 }: {
   engine: LearningEngine;
   answer: string | null;
   streamingText: string;
   /** Qué está haciendo Nova, si no es lo habitual del método. */
   label?: string;
+  /** Letra del texto: la misma que tendrá en la tarjeta, para que no salte. */
+  textClassName?: string;
 }) {
   const theme = getEngineTheme(engine);
   const text = stripJsonBlock(streamingText);
@@ -29,7 +33,7 @@ export function PendingReply({
       {answer && <UserResponseBubble text={answer} engine={engine} />}
       <div aria-live="polite">
         <ChallengeCard engine={engine} label={label ?? `Nova ${theme.streamingLabel}…`} busy>
-          {text && <RichText text={text} className="mb-5 text-[15px] text-ink-secondary" />}
+          {text && <RichText text={text} className={cn("mb-5", textClassName)} />}
           <div aria-hidden className="flex animate-pulse flex-col gap-3">
             {["92%", "78%", "46%"].map((width) => (
               <span

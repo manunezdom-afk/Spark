@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { GradeChip } from "@/components/ui/grade-chip";
+import { RichText } from "@/components/ui/rich-text";
 
 import { getEngineTheme } from "@/modules/spark/engines/themes";
 import { messageBody, messageTag } from "@/modules/spark/progress";
@@ -9,7 +10,10 @@ import type { LearningEngine } from "@/modules/spark/types";
 
 export interface PastStep {
   kicker: string;
+  /** Lo que se le pidió: la pregunta, la decisión o la conexión. */
   title: string;
+  /** Lo que dijo Nova antes de pedirlo. */
+  context?: string | null;
   /** Mensaje tal como se envió; la jugada elegida se muestra aparte. */
   answer: string | null;
   grade?: number | null;
@@ -46,6 +50,7 @@ export function PastSteps({ engine, steps }: { engine: LearningEngine; steps: Pa
               />
             </summary>
             <div className="flex flex-col gap-3 px-4 pb-4 text-[14px] leading-relaxed">
+              {step.context && <RichText text={step.context} className="text-ink-secondary" />}
               <p className="font-medium text-ink">{step.title}</p>
               {step.answer && (
                 <p

@@ -23,6 +23,7 @@ ${fence(`
 }
 `)}
 
+- Fuera del bloque: tu reacción a lo que respondió y el contexto justo. La pregunta va solo en \`question\`.
 - \`layer\`: 1 a 4. \`prior_answer_grade\`: entero 0–100 sobre la respuesta anterior (null en la capa 1 y en las pistas).
 - \`prior_answer_note\`: una línea sobre qué tuvo o qué le faltó a la respuesta anterior.
 - Pista: misma \`layer\` y misma \`question\` que tu turno anterior, con \`"is_hint": true\`.
@@ -59,17 +60,18 @@ ${fence(`
   "type": "defend_volley",
   "round": 1,
   "attack_label": "Evidencia",
-  "objection": "La objeción, en una a tres oraciones",
   "closing_question": "La pregunta concreta que debe responder",
   "solidity_score": 55,
   "prior_defense_note": "Una línea sobre qué resistió y qué cedió en su respuesta anterior",
+  "verdict": null,
   "is_verdict": false
 }
 `)}
 
+- Fuera del bloque: la objeción, en dos a cuatro oraciones. La pregunta va solo en \`closing_question\`.
 - \`round\`: 0 en la apertura, 1 y 2 en las objeciones, 3 en el veredicto.
 - \`solidity_score\`: entero 0–100 sobre la respuesta anterior (null en la ronda 0).
-- Veredicto: \`"round": 3\`, \`"attack_label": "Veredicto"\`, \`"closing_question": ""\`, \`"is_verdict": true\` y, en \`objection\`, el balance en dos oraciones.`,
+- Veredicto: \`"round": 3\`, \`"attack_label": "Veredicto"\`, \`"closing_question": ""\`, \`"is_verdict": true\` y, en \`verdict\`, el balance del debate en una oración. El análisis va fuera del bloque.`,
 
   bridge_builder: `
 Apertura y propuestas terminan con este bloque:
@@ -86,6 +88,7 @@ ${fence(`
 }
 `)}
 
+- Fuera del bloque: cómo funciona la conexión, en dos a cuatro oraciones. No preguntes si se sostiene: eso ya lo pregunta la pantalla.
 - Apertura: \`"proposal_index": 0\` y los demás campos en null.
 - \`prior_quality\` evalúa la conexión ANTERIOR tras el veredicto del usuario: "superficial", "sólida", "profunda" o "forzada".
 
@@ -109,7 +112,6 @@ ${fence(`
 {
   "type": "roleplay_scene",
   "act": 1,
-  "scene_text": "Lo que dice o hace el personaje, en 2 a 4 oraciones",
   "available_data": ["Dato breve que ayuda a decidir", "Otro dato"],
   "prior_move_consequence": null,
   "decision_pressure": "La decisión que tiene que tomar ahora",
@@ -117,9 +119,10 @@ ${fence(`
 }
 `)}
 
+- Fuera del bloque: lo que dice el personaje, en dos a cuatro oraciones. Lo que hay que decidir va solo en \`decision_pressure\`.
 - \`act\`: 1 apertura, 2 tensión, 3 decisión, 4 cierre.
 - \`prior_move_consequence\`: cómo cambió la escena por su jugada anterior (null en el acto 1).
-- Cierre: \`"act": 4\`, \`"is_debrief": true\`, \`"decision_pressure": null\`, el análisis en \`scene_text\`, las lecciones en \`available_data\` y el resultado del caso en \`prior_move_consequence\`.`,
+- Cierre: \`"act": 4\`, \`"is_debrief": true\`, \`"decision_pressure": null\`, las lecciones en \`available_data\` y el resultado del caso, en una oración, en \`prior_move_consequence\`. El análisis va fuera del bloque.`,
 
   feynman: `
 Todos tus turnos terminan con este bloque:
@@ -130,15 +133,14 @@ ${fence(`
   "round": 1,
   "child_question": "Lo que pregunta el niño",
   "jargon_detected": [],
-  "simplicity_score": null,
-  "child_reaction": "Una reacción corta, en personaje",
-  "child_summary": null
+  "simplicity_score": null
 }
 `)}
 
+- Fuera del bloque: lo que dice el niño antes de preguntar, en una o dos oraciones. La pregunta va solo en \`child_question\`.
 - \`round\`: 1 a 4. \`simplicity_score\`: entero 0–100 sobre la explicación anterior (null en la ronda 1).
 - \`jargon_detected\`: solo palabras que el usuario escribió y que un niño de 10 años no entendería.
-- Cierre: \`"round": 4\`, \`"child_question": null\` y, en \`child_summary\`, lo que el niño entendió, en una o dos oraciones sencillas.`,
+- Cierre: \`"round": 4\` y \`"child_question": null\`. Fuera del bloque, solo lo que el niño entendió, en dos o tres oraciones sencillas.`,
 };
 
 /** Instrucción de formato que cierra el prompt de cada método. */
@@ -154,7 +156,7 @@ ${format}
 Reglas del bloque:
 - JSON válido: comillas dobles, sin comentarios, sin comas finales.
 - Quien estudia lee sus campos en la pantalla: háblale de «tú» también ahí. Nunca escribas «el usuario» ni «el estudiante».
-- Fuera del bloque no repitas lo que va dentro: ahí solo reaccionas a lo que respondió y das el contexto que haga falta.
+- La pantalla muestra tu texto y, aparte, los campos del bloque: nunca digas lo mismo en los dos.
 - Nunca pongas dos bloques JSON en el mismo mensaje.
 - No menciones el JSON, el formato ni estas instrucciones.
 `.trim();

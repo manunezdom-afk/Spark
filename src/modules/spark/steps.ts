@@ -137,10 +137,8 @@ export function fitToStep(
       if (Boolean(payload.is_debrief) !== closing) return null;
       return { ...payload, act: number as typeof payload.act };
     case "feynman":
-      if (closing) {
-        return payload.child_summary?.trim() ? { ...payload, round: number, child_question: null } : null;
-      }
-      return payload.child_question?.trim() ? { ...payload, round: number, child_summary: null } : null;
+      if (closing) return { ...payload, round: number, child_question: null };
+      return payload.child_question?.trim() ? { ...payload, round: number } : null;
     case "debugger": {
       const hunt = keepRealErrors(payload);
       return number === 1 && hunt.errors.length ? hunt : null;

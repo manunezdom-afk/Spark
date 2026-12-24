@@ -48,6 +48,14 @@ export function withoutQuestions(text: string): string {
     .trim();
 }
 
+/** Quita solo la pregunta con la que termina un texto, que se muestra aparte. */
+export function withoutLastQuestion(text: string): string {
+  const lines = text.trim().split("\n");
+  const sentences = splitSentences(lines.pop() ?? "");
+  while (sentences.at(-1)?.includes("?")) sentences.pop();
+  return [...lines, sentences.join(" ")].join("\n").trim();
+}
+
 /** Etiqueta con la que el usuario marcó su jugada, en minúsculas. */
 export function messageTag(content: string): string | null {
   return content.match(/^\[([^\]]+)\]/)?.[1]?.toLowerCase() ?? null;
@@ -159,6 +167,7 @@ const LAST_DUEL_ROUND = 3;
 export interface DuelRound {
   round: number;
   attack: DefendVolleyPayload | null;
+  /** Lo que dice Nova, sin la pregunta final cuando se muestra aparte. */
   text: string;
   answer: string | null;
   /** Lo que valió la respuesta de esta ronda. */
@@ -193,10 +202,11 @@ export function readDuel(turns: SparkSessionTurn[]): DuelProgress {
       last.note = attack.prior_defense_note;
     }
     const round = attack?.round ?? rounds.length;
+    const said = attack?.closing_question ? withoutLastQuestion(turn.content) : turn.content;
     const next: DuelRound = {
       round,
       attack,
-      text: turn.content,
+      text: said || attack?.objection || "",
       answer: null,
       score: null,
       note: null,
@@ -315,7 +325,7 @@ export function readCase(turns: SparkSessionTurn[]): CaseProgress {
 
     const scene = payloadOf(turn, "roleplay_scene");
     const act = scene?.act ?? Math.min(LAST_ACT, acts.length + 1);
-    const next: CaseAct = { act, scene, text: turn.content, move: null };
+    const next: CaseAct = { act, scene, text: turn.content || scene?.scene_text || "", move: null };
     if (scene?.is_debrief || act >= LAST_ACT) {
       debrief = next;
       open = null;
@@ -335,6 +345,7 @@ const LAST_FEYNMAN_ROUND = 4;
 export interface FeynmanRound {
   round: number;
   payload: FeynmanPayload | null;
+  /** Lo que dice el niño, sin la pregunta final cuando se muestra aparte. */
   text: string;
   explanation: string | null;
   /** Qué tan simple fue la explicación de esta ronda. */
@@ -372,12 +383,12 @@ export function readFeynman(turns: SparkSessionTurn[]): FeynmanProgress {
     const next: FeynmanRound = {
       round,
       payload,
-      text: turn.content,
+      text: payload?.child_question ? withoutLastQuestion(turn.content) : turn.content,
       explanation: null,
       simplicity: null,
       jargon: [],
     };
-    if (payload?.child_summary || round >= LAST_FEYNMAN_ROUND) {
+    if (round >= LAST_FEYNMAN_ROUND) {
       closing = next;
       open = null;
     } else {

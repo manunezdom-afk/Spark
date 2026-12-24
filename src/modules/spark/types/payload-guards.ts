@@ -58,7 +58,6 @@ export function isDefendVolley(p: unknown): p is DefendVolleyPayload {
   return (
     isNum(p.round) &&
     isStr(p.attack_label) &&
-    isStr(p.objection) &&
     isStr(p.closing_question)
   );
 }
@@ -80,18 +79,12 @@ export function isGraphNode(p: unknown): p is GraphNodePayload {
 
 export function isRoleplayScene(p: unknown): p is RoleplayScenePayload {
   if (!isRecord(p) || p.type !== "roleplay_scene") return false;
-  return (
-    (p.act === 1 || p.act === 2 || p.act === 3 || p.act === 4) &&
-    isStr(p.scene_text) &&
-    p.scene_text.length > 0
-  );
+  return p.act === 1 || p.act === 2 || p.act === 3 || p.act === 4;
 }
 
 export function isFeynmanPayload(p: unknown): p is FeynmanPayload {
   if (!isRecord(p) || p.type !== "feynman") return false;
-  // En el cierre no pregunta: cuenta lo que entendió.
-  const says = [p.child_question, p.child_summary].some((t) => isStr(t) && t.length > 0);
-  return isNum(p.round) && says && Array.isArray(p.jargon_detected);
+  return isNum(p.round) && Array.isArray(p.jargon_detected);
 }
 
 export function isScorePayload(p: unknown): p is ScorePayload {

@@ -19,10 +19,11 @@ Spark es la app de aprendizaje activo del ecosistema FOCUS OS. Vive junto a Focu
 ## Arquitectura crítica
 
 - **Backend en Route Handlers, no Server Actions** (excepto onboarding form). El streaming SSE para `/api/sessions/[id]/message` necesita Response stream nativo.
-- **Modelos:**
-  - Sesiones (chat + complete): `claude-sonnet-4-6`
-  - Extractor de topics + evaluator: `claude-sonnet-4-6` o `claude-haiku-4-5-20251001` (según costo)
-- **JSON payloads:** el modelo emite ` ```json …``` ` al final de cada turn assistant. `extractJsonPayload` (en `lib/streaming/sse.ts`) lo parsea server-side y `payload-guards.ts` lo valida. Si falta o llega roto, se pide ese bloque una vez más; si tampoco llega, se guarda el turn sin payload y la conversación sigue.
+- **Modelos** (en `lib/ai/claude.ts`):
+  - Sesiones y su nota final: `COACH_MODEL` (`claude-sonnet-4-6`)
+  - Pruebas, tarjetas, preguntas a Nova y nombre de los temas: `FAST_MODEL` (`claude-haiku-4-5-20251001`)
+- **JSON payloads:** el modelo emite ` ```json …``` ` al final de cada turn assistant. `extractJsonPayload` (en `lib/streaming/sse.ts`) lo parsea server-side y `payload-guards.ts` lo valida. Si falta o llega roto, se pide ese bloque una vez más; si tampoco llega, se guarda el turn sin payload y la conversación sigue (en Cazar errores no: sin los errores no hay nada que revisar).
+- **El paso lo lleva Spark, no la IA.** `modules/spark/steps.ts` calcula qué turno toca y se lo dice a Nova en una línea `<turno>` al final del último mensaje, que no se guarda. `fitToStep` descarta el bloque que no es de ese paso: con la IA real, Nova repetía la pregunta o no cerraba. Si cambian los turnos de un método, cambian ahí, en `prompts/master-system.ts` y en `progress.ts`.
 - **La sesión la manda el servidor.** Cada mensaje dice cuántos turns conoce la pantalla (`known`). `planMessage` (en `modules/spark/conversation.ts`) decide si se guarda, si solo falta la respuesta o si la pantalla iba atrasada (volver atrás, conexión cortada, otro dispositivo). Nunca guardar como respuesta algo que el usuario no escribió.
 - **Límite diario:** `spark_rate_limits (user_id, day, count)`. 100 respuestas al día, 30 sin cuenta (`lib/spark/limits.ts`). `getAiUsage` antes de llamar al modelo y `spendAiUse` cuando responde. Terminar una sesión no mira el cupo.
 - **Lecturas a Supabase:** con `rows()` / `row()` de `lib/supabase/read.ts`. Un fallo de lectura no es «no hay nada»: tiene que llegar a la pantalla de error.

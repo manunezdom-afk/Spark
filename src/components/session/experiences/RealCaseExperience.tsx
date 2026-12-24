@@ -52,6 +52,7 @@ const MOVES: readonly [CaseMove, ...CaseMove[]] = [
 ];
 
 const theme = getEngineTheme("roleplay");
+const SPEECH = "text-[17px] font-medium text-ink md:text-[19px]";
 
 /** Caso real: una escena en tres actos y un cierre fuera del personaje. */
 export function RealCaseExperience({
@@ -85,9 +86,9 @@ export function RealCaseExperience({
         engine="roleplay"
         steps={acts.map((act) => ({
           kicker: CASE_ACTS[act.act - 1] ?? `Acto ${act.act}`,
-          title: act.scene?.decision_pressure ?? act.scene?.scene_text ?? act.text,
+          title: act.scene?.decision_pressure || act.text,
+          context: act.scene?.decision_pressure ? act.text : null,
           answer: act.move,
-          note: act.scene?.scene_text,
         }))}
       />
       <div data-active className="scroll-mt-32">
@@ -107,6 +108,7 @@ export function RealCaseExperience({
               engine="roleplay"
               answer={engine.pending}
               streamingText={engine.streamingText}
+              textClassName={acts.length < CASE_ACTS.length - 1 ? SPEECH : undefined}
             />
           )
         )}
@@ -183,10 +185,7 @@ function Scene({
           {scene.prior_move_consequence}
         </p>
       )}
-      <RichText
-        text={scene?.scene_text ?? act.text}
-        className="text-[17px] font-medium text-ink md:text-[19px]"
-      />
+      <RichText text={act.text} className={SPEECH} />
       {data.length > 0 && (
         <div className="mt-5">
           <h3 className="mb-2 text-[13px] font-semibold text-ink-secondary">Lo que sabes</h3>
@@ -246,7 +245,7 @@ function Debrief({ act }: { act: CaseAct }) {
           {scene.prior_move_consequence}
         </p>
       )}
-      <RichText text={scene?.scene_text ?? text} className="text-[15px] text-ink-secondary" />
+      <RichText text={text} className="text-[15px] text-ink-secondary" />
       {lessons.length > 0 && (
         <div className="mt-5">
           <h3 className="mb-2 text-[14px] font-semibold text-ink">Lo que te llevas</h3>

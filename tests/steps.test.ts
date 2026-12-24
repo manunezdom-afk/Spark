@@ -105,7 +105,7 @@ describe("el bloque queda en el paso que toca", () => {
 
   it("Defender postura ataca en la ronda 1 y termina en el veredicto", () => {
     const volley: DefendVolleyPayload = {
-      type: "defend_volley", round: 0, attack_label: "Evidencia", objection: "Hay plantas CAM", closing_question: "¿Y entonces?",
+      type: "defend_volley", round: 0, attack_label: "Evidencia", closing_question: "¿Y entonces?",
       solidity_score: 60, prior_defense_note: null, is_verdict: false,
     };
     expect(fit("devils_advocate", volley, after(1))).toMatchObject({ round: 1 });
@@ -126,12 +126,11 @@ describe("el bloque queda en el paso que toca", () => {
 
   it("Feynman cierra con lo que entendió el niño, sin otra pregunta", () => {
     const child: FeynmanPayload = {
-      type: "feynman", round: 4, child_question: null, jargon_detected: [], simplicity_score: 81,
-      child_reaction: "¡Ya casi!", child_summary: "La hoja es una cocina",
+      type: "feynman", round: 1, child_question: "¿Y de noche?", jargon_detected: [], simplicity_score: 81,
     };
-    expect(fit("feynman", child, after(3))).toMatchObject({ round: 4, child_summary: "La hoja es una cocina" });
-    expect(fit("feynman", child, after(1))).toBeNull();
-    expect(fit("feynman", { ...child, child_question: "¿Y de noche?" }, after(1))).toMatchObject({ round: 2, child_summary: null });
+    expect(fit("feynman", child, after(1))).toMatchObject({ round: 2, child_question: "¿Y de noche?" });
+    expect(fit("feynman", { ...child, child_question: null }, after(1))).toBeNull();
+    expect(fit("feynman", child, after(3))).toMatchObject({ round: 4, child_question: null });
   });
 });
 

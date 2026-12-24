@@ -10,6 +10,7 @@ import {
   readFeynman,
   readHunt,
   readSocratic,
+  withoutLastQuestion,
   withoutQuestions,
 } from "@/modules/spark/progress";
 import type {
@@ -103,7 +104,6 @@ describe("Defender postura", () => {
     type: "defend_volley",
     round: 0,
     attack_label: "Apertura",
-    objection: "Declara tu postura",
     closing_question: "¿Cuál es?",
     solidity_score: null,
     prior_defense_note: null,
@@ -130,6 +130,16 @@ describe("Defender postura", () => {
       [1, 68, "Buen matiz"],
       [2, 72, "Honesto"],
     ]);
+  });
+
+  it("muestra lo que escribió Nova, sin repetir la pregunta final", () => {
+    const said = "Las plantas CAM fijan el CO2 de noche. ¿Y entonces? Corren el ciclo de día.\n\n¿Cómo lo explicas?";
+    const p = readDuel(turns(["assistant", said, volley({ round: 1, closing_question: "¿Cómo lo explicas tú?" })]));
+    expect(p.open?.text).toBe("Las plantas CAM fijan el CO2 de noche. ¿Y entonces? Corren el ciclo de día.");
+  });
+
+  it("lee las sesiones anteriores, que guardaban la objeción en el bloque", () => {
+    expect(readDuel(turns(["assistant", "", volley({ round: 1, objection: "Hay excepciones" })])).open?.text).toBe("Hay excepciones");
   });
 
   it("termina en el veredicto, sin pedir otra respuesta", () => {
@@ -190,7 +200,6 @@ describe("Caso real", () => {
   const scene = (over: Partial<RoleplayScenePayload>): RoleplayScenePayload => ({
     type: "roleplay_scene",
     act: 1,
-    scene_text: "Tengo veinte minutos",
     available_data: [],
     prior_move_consequence: null,
     decision_pressure: "¿Qué propones?",
@@ -209,6 +218,13 @@ describe("Caso real", () => {
     expect(p.open).toBeNull();
     expect(p.debrief?.act).toBe(4);
   });
+
+  it("la escena es lo que dice el personaje; antes venía en el bloque", () => {
+    const text = (content: string, over: Partial<RoleplayScenePayload>) =>
+      readCase(turns(["assistant", content, scene(over)])).open?.text;
+    expect(text("Tengo veinte minutos.", { scene_text: "El profesor te mira" })).toBe("Tengo veinte minutos.");
+    expect(text("", { scene_text: "El profesor te mira" })).toBe("El profesor te mira");
+  });
 });
 
 describe("Método Feynman", () => {
@@ -218,7 +234,6 @@ describe("Método Feynman", () => {
     child_question: "¿Me lo explicas?",
     jargon_detected: [],
     simplicity_score: null,
-    child_reaction: null,
     ...over,
   });
 
@@ -235,9 +250,9 @@ describe("Método Feynman", () => {
   });
 
   it("cierra cuando el niño cuenta lo que entendió", () => {
-    const p = readFeynman(turns(["assistant", "", child({ round: 4, child_summary: "Compramos para pertenecer" })]));
+    const p = readFeynman(turns(["assistant", "Compramos para pertenecer.", child({ round: 4, child_question: null })]));
     expect(p.open).toBeNull();
-    expect(p.closing?.payload?.child_summary).toBe("Compramos para pertenecer");
+    expect(p.closing?.text).toBe("Compramos para pertenecer.");
   });
 });
 
@@ -265,6 +280,12 @@ describe("Texto sin preguntas", () => {
       "Declara tu postura.\n\n- «La luz manda.»\n- «Manda el carbono.»",
     );
     expect(withoutQuestions("¿Por qué?")).toBe("");
+  });
+
+  it("o solo la última, cuando las demás son parte de lo que dice", () => {
+    expect(withoutLastQuestion("¿Y las CAM? Abren de noche. ¿Cómo lo explicas?")).toBe("¿Y las CAM? Abren de noche.");
+    expect(withoutLastQuestion("Hay excepciones.\n\n- ¿Cuál defiendes?")).toBe("Hay excepciones.");
+    expect(withoutLastQuestion("Ya lo entendí.")).toBe("Ya lo entendí.");
   });
 });
 

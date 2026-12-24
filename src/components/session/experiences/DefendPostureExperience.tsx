@@ -13,7 +13,6 @@ import {
   averageGrade,
   DUEL_ROUNDS,
   readDuel,
-  withoutQuestions,
   type DuelRound,
 } from "@/modules/spark/progress";
 import type { SparkLearningSession, SparkSessionTurn, SparkTopic } from "@/modules/spark/types";
@@ -58,6 +57,8 @@ const TACTICS: readonly [Tactic, ...Tactic[]] = [
 ];
 
 const theme = getEngineTheme("devils_advocate");
+const OBJECTION = "text-[18px] font-medium text-ink md:text-[19px]";
+const LAST_OBJECTION = 2;
 
 /** Defender postura: una idea, dos objeciones y un veredicto. */
 export function DefendPostureExperience({
@@ -91,7 +92,8 @@ export function DefendPostureExperience({
         engine="devils_advocate"
         steps={rounds.slice(1).map((round) => ({
           kicker: DUEL_ROUNDS[round.round] ?? `Ronda ${round.round}`,
-          title: round.attack?.objection ?? round.text,
+          title: round.attack?.closing_question || round.text,
+          context: round.attack?.closing_question ? round.text : null,
           answer: round.answer,
           grade: round.score,
           note: round.note,
@@ -118,6 +120,7 @@ export function DefendPostureExperience({
               engine="devils_advocate"
               answer={engine.pending}
               streamingText={engine.streamingText}
+              textClassName={rounds.length > 0 && rounds.length <= LAST_OBJECTION ? OBJECTION : undefined}
             />
           )
         )}
@@ -176,14 +179,10 @@ interface RoundProps {
 }
 
 function Opening({ session, round, engine }: RoundProps) {
-  const text = round.text || round.attack?.objection || "";
   const question = round.attack?.closing_question;
   return (
     <ChallengeCard engine="devils_advocate" label="Declara tu postura">
-      <RichText
-        text={question ? withoutQuestions(text) : text}
-        className="text-[15px] text-ink-secondary md:text-[16px]"
-      />
+      <RichText text={round.text} className="text-[15px] text-ink-secondary md:text-[16px]" />
       {question && (
         <h2 className="mt-4 text-[20px] font-semibold leading-snug tracking-tight text-ink md:text-[22px]">
           {question}
@@ -220,13 +219,7 @@ function Duel({ session, round, last, engine }: RoundProps & { last: DuelRound |
             {last.note}
           </p>
         )}
-        {attack ? (
-          <p className="text-[18px] font-medium leading-relaxed text-ink md:text-[19px]">
-            {attack.objection}
-          </p>
-        ) : (
-          <RichText text={round.text} className="text-[16px] text-ink" />
-        )}
+        <RichText text={round.text} className={OBJECTION} />
         {attack?.closing_question && (
           <p
             className="mt-5 rounded-2xl p-4 text-[16px] font-semibold leading-snug"
@@ -267,18 +260,22 @@ function Duel({ session, round, last, engine }: RoundProps & { last: DuelRound |
 }
 
 function Verdict({ verdict, last }: { verdict: DuelRound; last: DuelRound | undefined }) {
+  // Las sesiones anteriores guardaban el balance en `objection`.
+  const balance = verdict.attack?.verdict ?? verdict.attack?.objection;
   return (
     <ChallengeCard
       engine="devils_advocate"
       label="Veredicto"
       aside={last?.score != null && <GradeChip score={last.score} label="Tu respuesta anterior" />}
     >
-      {verdict.attack?.objection && (
+      {balance && (
         <p className="mb-4 text-[18px] font-semibold leading-snug tracking-tight text-ink md:text-[20px]">
-          {verdict.attack.objection}
+          {balance}
         </p>
       )}
-      <RichText text={verdict.text} className="text-[15px] text-ink-secondary" />
+      {verdict.text !== balance && (
+        <RichText text={verdict.text} className="text-[15px] text-ink-secondary" />
+      )}
     </ChallengeCard>
   );
 }

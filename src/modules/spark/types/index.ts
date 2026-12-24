@@ -295,8 +295,8 @@ export interface RoleplayScenePayload {
   type: 'roleplay_scene';
   /** Acto del caso: 1=Apertura · 2=Tensión · 3=Decisión · 4=Debrief */
   act: 1 | 2 | 3 | 4;
-  /** Texto de la escena en personaje. La UI lo muestra como diálogo. */
-  scene_text: string;
+  /** Solo en sesiones anteriores: ahora la escena es el texto del turno. */
+  scene_text?: string;
   /**
    * Datos relevantes que el usuario tiene a mano para decidir.
    * Cada uno como un chip/dato. Ej: "El cliente firmó hace 2 semanas".
@@ -336,10 +336,6 @@ export interface FeynmanPayload {
   jargon_detected: string[];
   /** Puntuación de simplicidad / claridad calificada por Nova: 0–100. */
   simplicity_score: number | null;
-  /** Comentario gracioso o reacción ingeniosa del niño. */
-  child_reaction: string | null;
-  /** Solo en el cierre — lo que el niño entendió, con sus palabras. */
-  child_summary?: string | null;
 }
 
 /**
@@ -354,8 +350,8 @@ export interface DefendVolleyPayload {
   round: number;
   /** Etiqueta corta del flanco atacado: "premisa central", "consecuencia", "evidencia"... */
   attack_label: string;
-  /** Texto del ataque/objeción (1–3 oraciones). UI lo muestra como tarjeta. */
-  objection: string;
+  /** Solo en sesiones anteriores: ahora la objeción es el texto del turno. */
+  objection?: string;
   /** Pregunta puntual al final del ataque que el usuario debe responder. */
   closing_question: string;
   /**
@@ -365,6 +361,8 @@ export interface DefendVolleyPayload {
   solidity_score: number | null;
   /** Una línea de feedback sobre la defensa anterior (qué resistió, qué cedió). */
   prior_defense_note: string | null;
+  /** Solo en el cierre: el balance del debate en una oración. */
+  verdict?: string | null;
   /** Cierre del debate: ya no se espera otra defensa. */
   is_verdict?: boolean;
 }

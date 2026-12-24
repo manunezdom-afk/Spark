@@ -9,7 +9,7 @@ Spark es el motor de aprendizaje activo de FOCUS OS. No memorizas: entrenas. Sei
 - **Next.js 15** App Router + **React** + **TypeScript** strict
 - **Tailwind 3** + **shadcn/ui** (Radix primitives) + **Lucide icons**
 - **Supabase** (Auth + Postgres + RLS, mismo proyecto que Focus/Kairos)
-- **Anthropic SDK** — Claude Sonnet 4.6 (sesiones, pruebas, evaluación) + Claude Haiku 4.5 (tareas rápidas). Los modelos se eligen en `src/lib/ai/claude.ts`
+- **Anthropic SDK** — Claude Sonnet 4.6 (sesiones y su nota) + Claude Haiku 4.5 (pruebas, tarjetas y preguntas sueltas). Los modelos se eligen en `src/lib/ai/claude.ts`
 - **next-pwa** + Vitest
 
 ## Setup
@@ -20,7 +20,7 @@ npm install
 npm run dev                              # http://localhost:3000
 ```
 
-Las tablas se crean con las migraciones de `supabase/migrations`, en orden de nombre (Supabase SQL Editor o CLI). Una migración nueva se aplica **antes** de publicar el código que la necesita.
+Las tablas se crean con las migraciones de `supabase/migrations`, en orden de nombre (Supabase SQL Editor o CLI). Una migración nueva se aplica **antes** de publicar el código que la necesita. Método Feynman es la excepción: sin la suya (`20261224000001`), la sesión empieza con Preguntas guiadas y lo avisa.
 
 ## Estructura
 
@@ -57,6 +57,7 @@ src/
     engines/           # catálogo, colores y personajes de los métodos
     prompts/           # instrucciones del entrenador y del evaluador
     conversation.ts    # qué se guarda y qué se le manda a la IA
+    steps.ts           # qué paso le toca a Nova en cada turno
     progress.ts        # en qué paso va cada método
     scheduler/sm2.ts   # SuperMemo 2
     types/             # payloads + dominio, con sus validadores

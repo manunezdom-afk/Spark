@@ -86,8 +86,9 @@ const EVAL_CRITERIA: Record<LearningEngine, string> = {
 3. Construcción propia: ¿elaboró ideas suyas o recitó definiciones?`,
 
   debugger: `1. Detección: ¿cuántos de los errores plantados encontró? (compáralos con «Datos del turno»)
-2. Diagnóstico: ¿explicó por qué eran errores?
-3. Precisión: ¿evitó marcar como error lo que estaba bien?`,
+2. Precisión: ¿evitó marcar como error lo que estaba bien?
+3. Diagnóstico, solo si anotó algún porqué: ¿era correcto?
+Anotar el porqué es opcional: si no lo hizo, no resta ni se menciona. Las oraciones de su revisión las copia la app, no quien estudia.`,
 
   devils_advocate: `1. Solidez: ¿defendió con razones y evidencia, no con repeticiones?
 2. Manejo de la objeción: ¿respondió a lo que se le planteó?

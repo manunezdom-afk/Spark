@@ -59,7 +59,8 @@ export function FeynmanExperience({
         engine="feynman"
         steps={rounds.map((round) => ({
           kicker: `Explicación ${round.round}`,
-          title: round.payload?.child_question ?? round.text,
+          title: round.payload?.child_question || round.text,
+          context: round.payload?.child_question ? round.text : null,
           answer: round.explanation,
           grade: round.simplicity,
           note: round.jargon.length > 0 && <Jargon words={round.jargon} />,
@@ -140,17 +141,16 @@ function Speech({ round }: { round: FeynmanRound }) {
         background: hexToRgba(theme.accent, 0.06),
       }}
     >
-      {payload?.child_reaction && (
-        <p className="mb-2 text-[14px] leading-relaxed text-ink-secondary">
-          {payload.child_reaction}
-        </p>
+      {text && (
+        <RichText
+          text={text}
+          className={question ? "text-[15px] text-ink-secondary" : "text-[17px] font-medium text-ink"}
+        />
       )}
-      {question ? (
-        <h2 className="text-[19px] font-semibold leading-snug tracking-tight text-ink md:text-[22px]">
+      {question && (
+        <h2 className="mt-2 text-[19px] font-semibold leading-snug tracking-tight text-ink first:mt-0 md:text-[22px]">
           {question}
         </h2>
-      ) : (
-        <RichText text={text} className="text-[17px] font-medium text-ink" />
       )}
     </div>
   );
@@ -174,7 +174,6 @@ function Jargon({ words }: { words: string[] }) {
 }
 
 function Closing({ round, last }: { round: FeynmanRound; last: FeynmanRound | undefined }) {
-  const summary = round.payload?.child_summary;
   return (
     <ChallengeCard
       engine="feynman"
@@ -184,13 +183,7 @@ function Closing({ round, last }: { round: FeynmanRound; last: FeynmanRound | un
       <div className="flex flex-col gap-5 md:flex-row md:items-center md:gap-7">
         <Child happy={(last?.simplicity ?? 100) >= 45} />
         <div className="min-w-0 flex-1">
-          {summary ? (
-            <p className="text-[19px] font-semibold leading-snug tracking-tight text-ink md:text-[22px]">
-              «{summary}»
-            </p>
-          ) : (
-            <RichText text={round.text} className="text-[16px] text-ink" />
-          )}
+          <RichText text={round.text} className="text-[17px] font-medium text-ink md:text-[19px]" />
           <p className="mt-4 text-[14px] leading-relaxed text-ink-secondary">
             Compara su versión con la tuya: lo que falte ahí es lo que todavía te cuesta explicar.
           </p>
