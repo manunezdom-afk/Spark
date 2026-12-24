@@ -20,12 +20,14 @@ import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 import { sseStream, extractJsonPayload, stripJsonBlock, type SSEEvent } from "@/lib/streaming/sse";
 import { buildMasterSystemPrompt } from "@/modules/spark/prompts/master-system";
 import { buildPayloadRepairRequest } from "@/modules/spark/prompts/payload-formats";
+import { buildConversation, MAX_ANSWER_CHARS, planMessage } from "@/modules/spark/conversation";
 import {
-  buildConversation,
-  MAX_ANSWER_CHARS,
-  needsPayload,
-  planMessage,
-} from "@/modules/spark/conversation";
+  currentStep,
+  expectsPayload,
+  fitToStep,
+  needsRepair,
+  stepNote,
+} from "@/modules/spark/steps";
 import { validatePayloadForEngine } from "@/modules/spark/types/payload-guards";
 import type {
   EngineContext,
@@ -144,7 +146,16 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   }
 
   const history = userTurn ? [...priorTurns, userTurn] : priorTurns;
-  const messages = buildConversation(history);
+  const { engine } = session;
+  const step = currentStep(engine, history);
+  const note = stepNote(engine, step);
+  const messages = buildConversation(history, note);
+  const readPayload = (text: string) =>
+    fitToStep(
+      validatePayloadForEngine(engine, extractJsonPayload<TurnPayload>(text)),
+      step,
+      history,
+    );
 
   // Las instrucciones no cambian durante la sesión: guardarlas en caché
   // abarata y acelera cada turno después del primero.
@@ -187,14 +198,11 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         push({ event: "text-delta", data: { chunk: event.delta.text } });
       }
 
-      let payload = validatePayloadForEngine(
-        session.engine,
-        extractJsonPayload<TurnPayload>(accumulated),
-      );
+      let payload = readPayload(accumulated);
 
-      // La pantalla se dibuja con el bloque estructurado. Si llegó roto o no
-      // llegó, se pide solo ese bloque una vez antes de darse por vencido.
-      if (!payload && needsPayload(session.engine, history)) {
+      // La pantalla se dibuja con el bloque estructurado. Si no llegó, llegó
+      // roto o es de otro paso, se pide solo ese bloque una vez más.
+      if (needsRepair(engine, step, payload)) {
         const repaired = await client.messages.create(
           {
             model: COACH_MODEL,
@@ -203,20 +211,20 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
             messages: [
               ...messages,
               { role: "assistant", content: accumulated.trim() || "(respuesta vacía)" },
-              { role: "user", content: buildPayloadRepairRequest(session.engine) },
+              { role: "user", content: buildPayloadRepairRequest(engine, note) },
             ],
           },
           { signal },
         );
-        payload = validatePayloadForEngine(
-          session.engine,
-          extractJsonPayload<TurnPayload>(readText(repaired)),
-        );
+        payload = readPayload(readText(repaired)) ?? payload;
       }
 
       const displayText = stripJsonBlock(accumulated);
-      if (!payload && !displayText) {
-        throw new UserFacingError("La respuesta de Nova llegó vacía. Intenta de nuevo.");
+      // Los demás métodos se defienden solo con el texto; Cazar errores, sin el
+      // bloque, no tiene nada que revisar.
+      const unusable = engine === "debugger" && expectsPayload(engine, step);
+      if (!payload && (unusable || !displayText)) {
+        throw new UserFacingError("La respuesta de Nova llegó incompleta. Intenta de nuevo.");
       }
 
       // Mientras Nova respondía, la sesión pudo avanzar por otro lado (se salió

@@ -9,7 +9,7 @@ import {
   getTopicsByIds,
   getMasteryStates,
   getErrorPatterns,
-  getDaysToNearestDeadline,
+  getNextDeadline,
 } from "@/lib/spark/queries";
 import {
   getKairosSnapshot,
@@ -21,6 +21,7 @@ import { buildEngineConfig } from "@/modules/spark/engines";
 import type {
   CreateSessionRequest,
   EngineContext,
+  LearningEngine,
   SessionStatus,
 } from "@/modules/spark/types";
 
@@ -57,13 +58,15 @@ export async function POST(request: NextRequest) {
     body.intensity && VALID_INTENSITIES.has(body.intensity) ? body.intensity : null;
 
   try {
-    const [userCtx, topics, mastery, errors, daysToDeadline] = await Promise.all([
+    const [userCtx, topics, mastery, errors, timeZone] = await Promise.all([
       getUserContext(db, user.id),
       getTopicsByIds(db, body.topic_ids),
       getMasteryStates(db, user.id, body.topic_ids),
       getErrorPatterns(db, user.id, body.topic_ids),
-      getDaysToNearestDeadline(db, user.id, await getUserTimeZone()),
+      getUserTimeZone(),
     ]);
+    // La fecha apura la sesión solo si la prueba es de lo que se va a entrenar.
+    const daysToDeadline = (await getNextDeadline(db, user.id, timeZone, topics))?.days ?? null;
 
     const ctx: EngineContext = {
       user: userCtx ?? emptyUserContext(user.id),
@@ -97,21 +100,30 @@ export async function POST(request: NextRequest) {
       safeSelected = requestedSelected.filter((id) => universe.has(id));
     }
 
-    const session = await createSession(db, {
-      user_id: user.id,
-      topic_ids: body.topic_ids,
-      selected_note_ids: safeSelected,
-      engine: body.engine,
-      status: "active",
-      persona: body.persona ?? null,
-      scenario: body.scenario ?? null,
-      objective,
-      intensity,
-      score: null,
-      feedback: null,
-      errors_found: [],
-      nearest_deadline: null,
-      days_to_deadline: daysToDeadline,
+    const create = (engine: LearningEngine) =>
+      createSession(db, {
+        user_id: user.id,
+        topic_ids: body.topic_ids,
+        selected_note_ids: safeSelected,
+        engine,
+        status: "active",
+        persona: body.persona ?? null,
+        scenario: body.scenario ?? null,
+        objective,
+        intensity,
+        score: null,
+        feedback: null,
+        errors_found: [],
+        nearest_deadline: null,
+        days_to_deadline: daysToDeadline,
+      });
+    // El Método Feynman necesita la migración 20261224000001. Mientras no esté
+    // aplicada, se entrena el mismo tema con Preguntas guiadas en vez de fallar.
+    const session = await create(body.engine).catch((err: unknown) => {
+      if (body.engine === "feynman" && err instanceof EngineNotEnabledError) {
+        return create("socratic");
+      }
+      throw err;
     });
 
     return NextResponse.json({ session }, { status: 201 });

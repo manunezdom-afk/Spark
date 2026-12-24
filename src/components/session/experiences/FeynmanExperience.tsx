@@ -184,13 +184,12 @@ function Closing({ round, last }: { round: FeynmanRound; last: FeynmanRound | un
       <div className="flex flex-col gap-5 md:flex-row md:items-center md:gap-7">
         <Child happy={(last?.simplicity ?? 100) >= 45} />
         <div className="min-w-0 flex-1">
-          {summary && (
+          {summary ? (
             <p className="text-[19px] font-semibold leading-snug tracking-tight text-ink md:text-[22px]">
               «{summary}»
             </p>
-          )}
-          {round.text && round.text !== summary && (
-            <RichText text={round.text} className="mt-3 text-[15px] text-ink-secondary" />
+          ) : (
+            <RichText text={round.text} className="text-[16px] text-ink" />
           )}
           <p className="mt-4 text-[14px] leading-relaxed text-ink-secondary">
             Compara su versión con la tuya: lo que falte ahí es lo que todavía te cuesta explicar.

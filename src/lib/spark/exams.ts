@@ -48,6 +48,17 @@ function subjectWords(text: string): string[] {
     .filter((w) => w.length > 3 && !EXAM_WORDS.has(w) && !GENERIC_WORDS.has(w));
 }
 
+/**
+ * ¿La prueba es de alguno de estos temas? Si su nombre no dice de qué trata
+ * («Certamen 2»), se asume que sí.
+ */
+export function isExamAbout(
+  examName: string | null,
+  topics: Pick<SparkTopic, "title" | "category">[],
+): boolean {
+  return !subjectWords(examName ?? "").length || examTopics(examName, topics).length > 0;
+}
+
 /** Los temas que entran en una prueba, según su nombre: «Examen de Historia». */
 export function examTopics<T extends Pick<SparkTopic, "title" | "category">>(
   examName: string | null,

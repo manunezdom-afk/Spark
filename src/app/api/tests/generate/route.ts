@@ -6,7 +6,7 @@ import {
   createSession,
   appendTurn,
   getTopicsByIds,
-  getDaysToNearestDeadline,
+  getNextDeadline,
   getAiUsage,
   spendAiUse,
 } from '@/lib/spark/queries';
@@ -74,6 +74,7 @@ export async function POST(request: NextRequest) {
   ).catch(() => null);
 
   try {
+    const exam = await getNextDeadline(db, user.id, await getUserTimeZone(), topics);
     const prompt = PROMPTS[testType](topics, count);
     const response = await getClaudeClient().messages.create({
       model: FAST_MODEL,
@@ -108,7 +109,7 @@ export async function POST(request: NextRequest) {
       feedback: null,
       errors_found: [],
       nearest_deadline: null,
-      days_to_deadline: await getDaysToNearestDeadline(db, user.id, await getUserTimeZone()),
+      days_to_deadline: exam?.days ?? null,
     });
 
     const payload: TestQuestionsPayload = {

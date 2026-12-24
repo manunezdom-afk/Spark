@@ -84,7 +84,7 @@ export function RealCaseExperience({
       <PastSteps
         engine="roleplay"
         steps={acts.map((act) => ({
-          kicker: act.scene?.scene_label ?? CASE_ACTS[act.act - 1] ?? `Acto ${act.act}`,
+          kicker: CASE_ACTS[act.act - 1] ?? `Acto ${act.act}`,
           title: act.scene?.decision_pressure ?? act.scene?.scene_text ?? act.text,
           answer: act.move,
           note: act.scene?.scene_text,
@@ -176,7 +176,7 @@ function Scene({
   const data = scene?.available_data ?? [];
 
   return (
-    <ChallengeCard engine="roleplay" label={scene?.scene_label ?? CASE_ACTS[act.act - 1] ?? "Escena"}>
+    <ChallengeCard engine="roleplay" label={CASE_ACTS[act.act - 1] ?? "Escena"}>
       {scene?.prior_move_consequence && (
         <p className="mb-4 flex gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-[14px] leading-relaxed text-ink-secondary">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" strokeWidth={1.5} />

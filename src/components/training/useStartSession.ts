@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { errorMessage, postJson } from "@/lib/utils/request";
 
+import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import { ROLEPLAY_SCENARIOS } from "@/modules/spark/engines/scenarios";
 import type {
   CreateSessionRequest,
@@ -54,6 +55,11 @@ export async function createSession(input: NewSession): Promise<SparkLearningSes
     objective: input.objective,
     intensity: input.intensity,
   };
-  const data = await postJson<{ session: SparkLearningSession }>("/api/sessions", body);
-  return data.session;
+  const { session } = await postJson<{ session: SparkLearningSession }>("/api/sessions", body);
+  if (session.engine !== input.engine) {
+    toast(
+      `${ENGINE_LABELS[input.engine]} todavía no está activado. Empezamos con ${ENGINE_LABELS[session.engine]}.`,
+    );
+  }
+  return session;
 }

@@ -12,7 +12,7 @@ import type {
 } from '@/modules/spark/types';
 
 import type { ErrorMatcher } from '@/lib/spark/error-matching';
-import { nextFocusExam, type FocusEvent } from '@/lib/spark/exams';
+import { isExamAbout, nextFocusExam, type FocusEvent } from '@/lib/spark/exams';
 import { aiUsage, type AiUsage } from '@/lib/spark/limits';
 import { nearestDeadline, nextOwnDeadline, type Deadline } from '@/lib/spark/user-context';
 import { assertRead, row, rows } from '@/lib/supabase/read';
@@ -515,14 +515,17 @@ const EXAM_HORIZON_DAYS = 90;
 
 /**
  * La próxima prueba o entrega: la que anotó la persona en Spark o la de su
- * calendario de Focus, la que llegue antes. Focus es otra app: si no responde,
- * Spark sigue con lo suyo.
+ * calendario de Focus, la que llegue antes. Con `topics`, solo cuentan las que
+ * tratan de esos temas. Focus es otra app: si no responde, Spark sigue con lo
+ * suyo.
  */
 export async function getNextDeadline(
   db: Client,
   userId: string,
-  timeZone?: string
+  timeZone?: string,
+  topics?: SparkTopic[]
 ): Promise<Deadline | null> {
+  const counts = (name: string) => !topics || isExamAbout(name, topics);
   const now = new Date();
   const horizon = new Date(now.getTime() + EXAM_HORIZON_DAYS * 86_400_000);
   const [{ data: events }, profile] = await Promise.all([
@@ -537,17 +540,17 @@ export async function getNextDeadline(
     getUserContext(db, userId),
   ]);
   return nearestDeadline(
-    nextOwnDeadline(profile?.active_projects ?? [], now, timeZone),
-    nextFocusExam((events ?? []) as FocusEvent[], now, timeZone),
+    nextOwnDeadline(
+      (profile?.active_projects ?? []).filter((d) => counts(d.name)),
+      now,
+      timeZone,
+    ),
+    nextFocusExam(
+      ((events ?? []) as FocusEvent[]).filter((e) => counts(e.title)),
+      now,
+      timeZone,
+    ),
   );
-}
-
-export async function getDaysToNearestDeadline(
-  db: Client,
-  userId: string,
-  timeZone?: string
-): Promise<number | null> {
-  return (await getNextDeadline(db, userId, timeZone))?.days ?? null;
 }
 
 // ── Flashcards ───────────────────────────────────────────────

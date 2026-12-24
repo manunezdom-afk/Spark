@@ -3,7 +3,10 @@
 
 import { plainText } from "@/lib/utils/text";
 
-import type { DebuggerError } from "./types";
+import type { DebuggerError, DebuggerPayload } from "./types";
+
+/** Los errores que promete el método. */
+export const HUNT_ERRORS = 3;
 
 /**
  * Parte el texto en oraciones. Una inicial («J. Bruner») o un decimal no
@@ -75,6 +78,29 @@ export function locateErrors(
   });
 
   return locations;
+}
+
+/** La IA a veces se arrepiente a mitad del bloque: «esto es en realidad correcto». */
+const TAKEN_BACK =
+  /\b(es|está|era) (en realidad |de hecho )?correct[oa]\b|\ben realidad correct[oa]\b|\bno (es|hay|era) (un |ningún )?error\b/i;
+
+/**
+ * Deja solo los errores de verdad: los que están en el texto, cada uno en su
+ * oración, y dicen algo distinto al corregirlos. Marcar como error una frase
+ * correcta enseña mal.
+ */
+export function keepRealErrors(payload: DebuggerPayload): DebuggerPayload {
+  const text = plainText(payload.text_with_errors);
+  const locations = locateErrors(splitSentences(payload.text_with_errors), payload.errors);
+  return {
+    ...payload,
+    errors: payload.errors.filter(
+      (error, i) =>
+        locations[i] !== null &&
+        !text.includes(plainText(error.correct_version)) &&
+        !TAKEN_BACK.test(error.explanation),
+    ),
+  };
 }
 
 // ── La revisión del usuario ──────────────────────────────────

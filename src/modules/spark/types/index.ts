@@ -295,8 +295,6 @@ export interface RoleplayScenePayload {
   type: 'roleplay_scene';
   /** Acto del caso: 1=Apertura · 2=Tensión · 3=Decisión · 4=Debrief */
   act: 1 | 2 | 3 | 4;
-  /** Etiqueta corta de la escena: "Llegada", "Descubrimiento", "Quiebre"... */
-  scene_label: string;
   /** Texto de la escena en personaje. La UI lo muestra como diálogo. */
   scene_text: string;
   /**
@@ -332,8 +330,8 @@ export interface FeynmanPayload {
   type: 'feynman';
   /** Ronda: 1=Apertura · 2=Réplica 1 · 3=Réplica 2 · 4=Síntesis/Cierre */
   round: number;
-  /** Pregunta o réplica en personaje del niño de 10 años. */
-  child_question: string;
+  /** Pregunta o réplica en personaje del niño de 10 años. null en el cierre. */
+  child_question: string | null;
   /** Palabras técnicas o jerga detectada en la explicación del usuario. */
   jargon_detected: string[];
   /** Puntuación de simplicidad / claridad calificada por Nova: 0–100. */

@@ -17,7 +17,12 @@ import { Button } from "@/components/ui/button";
 import { RichText } from "@/components/ui/rich-text";
 
 import { getEngineTheme } from "@/modules/spark/engines/themes";
-import { readBridges, type Bridge, type BridgeQuality } from "@/modules/spark/progress";
+import {
+  readBridges,
+  withoutQuestions,
+  type Bridge,
+  type BridgeQuality,
+} from "@/modules/spark/progress";
 import type {
   GraphNodePayload,
   SparkLearningSession,
@@ -170,8 +175,10 @@ function Proposal({
   onSubmit: (text: string) => Promise<boolean>;
 }) {
   const [verdict, setVerdict] = useState<Verdict>(VERDICTS[0]);
-  const { proposal, text } = bridge;
+  const { proposal } = bridge;
   const structured = Boolean(proposal?.concept_a && proposal.concept_b);
+  // La pregunta la hace la propia pantalla, junto a las opciones.
+  const text = structured ? withoutQuestions(bridge.text) : bridge.text;
 
   return (
     <ChallengeCard engine="bridge_builder" label={`Nova propone · conexión ${bridge.index} de 3`}>

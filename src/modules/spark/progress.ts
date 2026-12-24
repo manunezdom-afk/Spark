@@ -5,6 +5,7 @@
 // (nota, comentario, calidad) habla de la respuesta ANTERIOR del usuario.
 
 import { isHintRequest } from "./conversation";
+import { splitSentences } from "./hunt";
 import type {
   BridgeProposalPayload,
   DebuggerPayload,
@@ -31,6 +32,20 @@ function payloadOf<T extends NonNullable<SparkSessionTurn["payload"]>["type"]>(
 /** Quita la etiqueta inicial («[Defender] Sostengo mi posición.») del mensaje. */
 export function messageBody(content: string): string {
   return content.replace(/^\[[^\]]+\][^\n]*\n+/, "").replace(/^\[[^\]]+\]\s*/, "").trim();
+}
+
+/** Quita las preguntas de un texto: la del turno ya se muestra aparte, en grande. */
+export function withoutQuestions(text: string): string {
+  return text
+    .split("\n")
+    .map((line) =>
+      line.includes("?")
+        ? splitSentences(line).filter((sentence) => !sentence.includes("?")).join(" ")
+        : line,
+    )
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /** Etiqueta con la que el usuario marcó su jugada, en minúsculas. */
@@ -85,11 +100,15 @@ export function readSocratic(turns: SparkSessionTurn[]): SocraticProgress {
       last.grade = payload.prior_answer_grade;
       last.note = payload.prior_answer_note;
     }
-    if (payload && isSocraticClosing(payload)) {
+    // Tras la última capa solo queda el cierre, aunque llegue sin su bloque.
+    const isClosing = payload
+      ? isSocraticClosing(payload)
+      : progress.steps.length >= SOCRATIC_LAYERS.length;
+    if (isClosing) {
       progress.closing = {
         text: turn.content,
-        summary: payload.closing_summary,
-        gaps: payload.gaps_detected ?? [],
+        summary: payload?.closing_summary ?? null,
+        gaps: payload?.gaps_detected ?? [],
       };
       progress.open = null;
       continue;
@@ -98,7 +117,7 @@ export function readSocratic(turns: SparkSessionTurn[]): SocraticProgress {
       layer: payload?.layer ?? Math.min(SOCRATIC_LAYERS.length, progress.steps.length + 1),
       question: payload?.question ?? turn.content,
       // La pregunta ya se muestra en grande: el texto queda como entrada.
-      intro: payload ? turn.content.replace(payload.question, "").trim() : "",
+      intro: payload ? withoutQuestions(turn.content.replace(payload.question, "")) : "",
       hint: null,
       answer: null,
       grade: null,
@@ -195,6 +214,9 @@ export function readDuel(turns: SparkSessionTurn[]): DuelProgress {
 
 // ── Conectar temas ───────────────────────────────────────────
 
+const BRIDGES = 3;
+const EMPTY_MAP: GraphNodePayload = { type: "graph_node", nodes: [], edges: [] };
+
 export type BridgeQuality = NonNullable<BridgeProposalPayload["prior_quality"]>;
 
 export interface Bridge {
@@ -228,8 +250,11 @@ export function readBridges(turns: SparkSessionTurn[]): BridgeProgress {
     }
     if (turn.role !== "assistant" || turn.payload?.type === "score") continue;
 
-    const graph = payloadOf(turn, "graph_node");
     const proposal = payloadOf(turn, "bridge_proposal");
+    // Tras la última conexión solo queda el mapa, aunque llegue sin su bloque.
+    const graph =
+      payloadOf(turn, "graph_node") ??
+      (!proposal && progress.bridges.length >= BRIDGES ? EMPTY_MAP : null);
     const last = progress.bridges.at(-1);
     const quality = graph?.prior_quality ?? proposal?.prior_quality ?? null;
     if (last && last.quality === null) last.quality = quality;

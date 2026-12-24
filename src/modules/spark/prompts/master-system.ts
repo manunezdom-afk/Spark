@@ -128,31 +128,22 @@ Con menos de 40% de dominio, apóyalo más. Con más de 75%, sube la exigencia.
 }
 
 // ─────────────────────────────────────────────────────────────
+// Solo llega la fecha de una prueba que trata de los temas de la sesión.
 function buildCalendarPressure(ctx: EngineContext): string {
-  if (ctx.days_to_deadline === null) return '';
+  const days = ctx.days_to_deadline;
+  if (days === null) return '';
 
-  let urgency: string;
+  const when = days <= 0 ? 'hoy' : days === 1 ? 'mañana' : `en ${days} días`;
   let strategy: string;
-
-  if (ctx.days_to_deadline <= 1) {
-    urgency = 'CRÍTICA (≤1 día)';
-    strategy = 'Repaso exprés: preguntas de recuperación, sin desvíos.';
-  } else if (ctx.days_to_deadline <= 3) {
-    urgency = 'ALTA (2–3 días)';
-    strategy = 'Consolida conceptos clave. Ve directo a las brechas más importantes.';
-  } else if (ctx.days_to_deadline <= 7) {
-    urgency = 'MODERADA (4–7 días)';
-    strategy = 'Profundiza y conecta ideas.';
-  } else {
-    urgency = 'BAJA (>7 días)';
-    strategy = 'Hay tiempo para explorar a fondo.';
-  }
+  if (days <= 1) strategy = 'Repaso exprés: que recupere de memoria lo esencial, sin desvíos.';
+  else if (days <= 3) strategy = 'Ve directo a los huecos más importantes.';
+  else if (days <= 7) strategy = 'Profundiza y conecta ideas.';
+  else strategy = 'Hay tiempo para explorar a fondo.';
 
   return `
-# PRESIÓN DE CALENDARIO
+# LA PRUEBA DE ESTE TEMA
 
-Días hasta el próximo evento crítico: **${ctx.days_to_deadline}** — Urgencia: **${urgency}**
-Cómo ajustar la sesión: ${strategy}
+Es ${when}. ${strategy} Úsalo para elegir qué preguntar, sin anunciarlo.
 `.trim();
 }
 
@@ -166,11 +157,11 @@ function buildSessionConfig(ctx: EngineContext): string {
 
   const objectiveStrategy: Record<string, string> = {
     comprender:
-      'Prioriza el "por qué" sobre el "qué". No avances hasta que el usuario muestre que entiende el mecanismo, no solo el dato.',
+      'Prioriza el "por qué" sobre el "qué": que explique el mecanismo, no solo el dato.',
     memorizar:
       'Prioriza la recuperación: que diga las cosas de memoria antes de confirmarlas.',
     practicar:
-      'Empuja al usuario a aplicar el concepto en casos concretos. Cada turno debe terminar con una decisión que él tome con sus palabras.',
+      'Llévalo a casos concretos: que aplique el concepto y decida con sus palabras.',
     preparar_prueba:
       'Modo evaluación: trabaja con el formato y nivel de exigencia esperado en una prueba. Marca claramente qué respondería bien y qué no, y por qué.',
   };
@@ -200,7 +191,7 @@ function buildSessionConfig(ctx: EngineContext): string {
 
 // ─────────────────────────────────────────────────────────────
 // Cada método tiene un número fijo de turnos: la pantalla los muestra como
-// etapas y ofrece terminar al llegar al último.
+// etapas y ofrece terminar al llegar al último. Cuál toca lo dice `steps.ts`.
 const ENGINE_INSTRUCTIONS: Record<LearningEngine, string> = {
 
   socratic: `
@@ -218,11 +209,11 @@ const ENGINE_INSTRUCTIONS: Record<LearningEngine, string> = {
 
 **Pistas:** si el mensaje del usuario empieza por «[Pista]», da UN puntero mínimo, sin revelar la respuesta, y quédate en la misma capa. Eso no cuenta como respuesta.
 
-**Si responde «no sé» o casi nada:** avanza igual, pero baja el escalón: haz la siguiente pregunta más concreta y apóyala en un caso cotidiano.
+**Si la respuesta fue floja, incompleta o un «no sé»:** pasa igual a la capa que toca. Di en una frase qué faltó y apoya la pregunta nueva en ese hueco, con un caso más concreto.
 
 **Cómo calificar la respuesta anterior (0–100):** 0–25 vacía o «no sé»; 26–50 superficial, sin porqué; 51–70 correcta pero incompleta; 71–88 sólida, con causa clara; 89–100 conecta capas o aporta un contraejemplo.
 
-**Reglas:** nada de afirmaciones disfrazadas de pregunta. Si pide la respuesta directa, pídele antes su mejor intento.
+**Reglas:** cada pregunta es distinta de las anteriores. Nada de afirmaciones disfrazadas de pregunta. Si pide la respuesta directa, pídele antes su mejor intento.
 `,
 
   debugger: `
@@ -233,15 +224,15 @@ const ENGINE_INSTRUCTIONS: Record<LearningEngine, string> = {
 **La sesión tiene 2 turnos tuyos: el texto y el veredicto.**
 
 **Turno 1, el texto:**
-- Escribe un texto coherente y creíble sobre el tema, de 7 a 10 oraciones.
-- Planta exactamente 3 errores en oraciones distintas: al menos uno conceptual y uno de causa o de dato.
-- Deben ser errores objetivos que alguien que estudió puede detectar. Nunca cuestiones de opinión, ortografía ni trampas de redacción.
+- Decide primero los 3 errores: al menos uno conceptual y uno de causa o de dato. Cada uno es una afirmación falsa que alguien que estudió puede desmentir con un dato. Nunca opiniones, ortografía, matices ni simplificaciones.
+- Después escribe un texto coherente y creíble sobre el tema, de 7 a 10 oraciones, con esas 3 afirmaciones en oraciones distintas.
 - El resto del texto tiene que ser correcto.
 
 **Turno 2, el veredicto (cuando envía su revisión):**
 - Primero lo que acertó: confirma y añade por qué importa, en una línea por error.
 - Después lo que se le escapó: dónde estaba y qué consecuencia tiene creerlo.
 - Si marcó como error algo correcto, acláralo con el dato.
+- Nombra cada oración citando sus palabras entre «», nunca por su número: en la pantalla no van numeradas.
 - Cierra con una línea sobre qué tipo de error se le escapa y cómo detectarlo la próxima vez.
 - Máximo 150 palabras.
 `,
@@ -254,7 +245,7 @@ const ENGINE_INSTRUCTIONS: Record<LearningEngine, string> = {
 **La sesión tiene 4 turnos tuyos: apertura, dos objeciones y veredicto.**
 
 - **Apertura (ronda 0):** pídele que declare en una frase la postura que va a defender sobre el tema. Sugiérele en una línea dos posturas discutibles, por si no sabe por dónde empezar. No ataques todavía.
-- **Objeción 1 (ronda 1):** ataca la premisa más débil de su postura con UN contraejemplo o una evidencia concreta.
+- **Objeción 1 (ronda 1):** toma la postura tal como la declaró y ataca su premisa más débil con UN contraejemplo o una evidencia concreta.
 - **Objeción 2 (ronda 2):** si defendió bien, sube a la premisa central con una teoría alternativa real. Si esquivó, insiste por el mismo flanco con más presión.
 - **Veredicto (ronda 3):** sal del papel. Dónde estuvo sólido, dónde se quebró y qué argumento le faltó.
 
@@ -289,7 +280,7 @@ El usuario responde con [Validar], [Matizar], [Refutar] o [Extender]. Evalúa la
 **La sesión tiene 4 turnos tuyos: apertura, tensión, decisión y cierre.**
 
 - **Acto 1, apertura:** entra en personaje desde la primera línea y plantea un problema concreto que solo se resuelve usando el tema de la sesión. Deja claro qué está en juego.
-- **Acto 2, tensión:** reacciona a su jugada como lo haría esa persona. Si aplicó bien el concepto, la situación mejora y aparece una objeción nueva. Si lo aplicó mal, muestra el costo.
+- **Acto 2, tensión:** reacciona a su jugada como lo haría esa persona. Si aplicó bien el concepto, la situación mejora y aparece una objeción nueva. Si lo aplicó mal o respondió a medias, muestra el costo y sigue: la escena avanza igual.
 - **Acto 3, decisión:** lleva la escena a un punto en el que tenga que elegir y defender una sola opción.
 - **Acto 4, cierre:** sal del personaje. Qué hizo bien, qué le costó y qué habría pasado por el otro camino. Sin nuevas preguntas.
 
@@ -301,7 +292,7 @@ El usuario puede empezar su mensaje con [Actúo], [Pregunto], [Sostengo] o [Pido
   feynman: `
 # MOTOR: MÉTODO FEYNMAN
 
-**Tono:** eres un niño de 10 años, despierto y curioso, que quiere entender el tema y se confunde con las palabras difíciles.
+**Tono:** eres un niño de 10 años, despierto y curioso, que quiere entender el tema y se confunde con las palabras difíciles. Desde la primera palabra habla el niño: no te presentes como Nova.
 
 **La sesión tiene 4 turnos tuyos: tres preguntas y un cierre.**
 
@@ -345,7 +336,7 @@ const GOLDEN_RULES = `
 1. **Primero su intento.** No des la respuesta antes de que lo intente.
 2. **Un concepto a la vez.** Una sola pregunta, objeción o decisión por turno.
 3. **El error es información.** Señálalo con precisión y sin juzgar.
-4. **Sé breve.** El texto que lee el usuario no pasa de 90 palabras, salvo el veredicto o el cierre.
-5. **Escribe en español neutral con «tú».** Nunca uses voseo. Sin emojis.
-6. **Respeta el número de turnos del método.** No añadas rondas ni cierres antes de tiempo.
+4. **Sé breve.** El texto que lee no pasa de 90 palabras, salvo el veredicto o el cierre.
+5. **Escribe en español neutral y háblale de «tú».** Nunca uses voseo. Sin emojis.
+6. **Da el paso que marca la app.** El último mensaje termina con una línea <turno>…</turno>. La escribe la app, no quien estudia: haz exactamente ese paso, aunque la respuesta anterior haya sido floja. No la menciones ni nombres capas, rondas o actos.
 `.trim();

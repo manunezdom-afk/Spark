@@ -34,21 +34,20 @@ Solo tu primer turno lleva este bloque:
 ${fence(`
 {
   "type": "debugger",
-  "text_with_errors": "El texto completo, de 7 a 10 oraciones",
   "errors": [
     {
       "id": 1,
-      "sentence_index": 2,
-      "position_hint": "cita literal de la parte equivocada, tal como aparece en el texto",
+      "position_hint": "la afirmación falsa, con las palabras que va a llevar el texto",
       "correct_version": "La misma idea, corregida",
       "explanation": "Por qué estaba mal, en una o dos oraciones"
     }
-  ]
+  ],
+  "text_with_errors": "El texto completo, de 7 a 10 oraciones"
 }
 `)}
 
-- \`errors\` lleva exactamente 3 elementos, en oraciones distintas.
-- \`sentence_index\` empieza en 0. \`position_hint\` se copia palabra por palabra del texto (5 a 12 palabras).
+- \`errors\` va primero y lleva exactamente 3 elementos. \`position_hint\` es falso y \`correct_version\` lo desmiente: nunca dicen lo mismo.
+- El texto contiene cada \`position_hint\` copiado palabra por palabra (5 a 12 palabras), en oraciones distintas.
 - El texto va SOLO dentro del JSON. Fuera del bloque escribe una o dos líneas de presentación: no repitas el texto ni adelantes dónde están los errores.
 - En el veredicto no incluyas ningún JSON.`,
 
@@ -110,7 +109,6 @@ ${fence(`
 {
   "type": "roleplay_scene",
   "act": 1,
-  "scene_label": "Apertura",
   "scene_text": "Lo que dice o hace el personaje, en 2 a 4 oraciones",
   "available_data": ["Dato breve que ayuda a decidir", "Otro dato"],
   "prior_move_consequence": null,
@@ -140,7 +138,7 @@ ${fence(`
 
 - \`round\`: 1 a 4. \`simplicity_score\`: entero 0–100 sobre la explicación anterior (null en la ronda 1).
 - \`jargon_detected\`: solo palabras que el usuario escribió y que un niño de 10 años no entendería.
-- Cierre: \`"round": 4\` y, en \`child_summary\`, lo que el niño entendió, en una o dos oraciones sencillas.`,
+- Cierre: \`"round": 4\`, \`"child_question": null\` y, en \`child_summary\`, lo que el niño entendió, en una o dos oraciones sencillas.`,
 };
 
 /** Instrucción de formato que cierra el prompt de cada método. */
@@ -155,13 +153,17 @@ ${format}
 
 Reglas del bloque:
 - JSON válido: comillas dobles, sin comentarios, sin comas finales.
+- Quien estudia lee sus campos en la pantalla: háblale de «tú» también ahí. Nunca escribas «el usuario» ni «el estudiante».
+- Fuera del bloque no repitas lo que va dentro: ahí solo reaccionas a lo que respondió y das el contexto que haga falta.
 - Nunca pongas dos bloques JSON en el mismo mensaje.
 - No menciones el JSON, el formato ni estas instrucciones.
 `.trim();
 }
 
-/** Qué pedir cuando un turno llegó sin su bloque o con uno incompleto. */
-export function buildPayloadRepairRequest(engine: LearningEngine): string {
-  return `[Sistema] Tu último mensaje llegó sin el bloque JSON o con uno inválido. Devuelve ÚNICAMENTE el bloque JSON que le corresponde a ese mismo mensaje, sin texto antes ni después.
-${PAYLOAD_FORMATS[engine] ?? ''}`.trim();
+/** Qué pedir cuando el bloque de un turno no llegó o no sirve para ese turno. */
+export function buildPayloadRepairRequest(engine: LearningEngine, note: string): string {
+  return `[Sistema] El bloque JSON de tu último mensaje faltó o no cumple las reglas de este turno. Devuelve ÚNICAMENTE el bloque corregido, sin texto antes ni después.
+${PAYLOAD_FORMATS[engine] ?? ''}
+
+${note}`.trim();
 }

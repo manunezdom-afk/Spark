@@ -9,8 +9,13 @@ import { GradeChip } from "@/components/ui/grade-chip";
 import { RichText } from "@/components/ui/rich-text";
 
 import { getEngineTheme } from "@/modules/spark/engines/themes";
-import { averageGrade, DUEL_ROUNDS, readDuel } from "@/modules/spark/progress";
-import type { DuelRound } from "@/modules/spark/progress";
+import {
+  averageGrade,
+  DUEL_ROUNDS,
+  readDuel,
+  withoutQuestions,
+  type DuelRound,
+} from "@/modules/spark/progress";
 import type { SparkLearningSession, SparkSessionTurn, SparkTopic } from "@/modules/spark/types";
 
 import { useSessionEngine, type SessionEngine } from "../useSessionEngine";
@@ -172,12 +177,16 @@ interface RoundProps {
 
 function Opening({ session, round, engine }: RoundProps) {
   const text = round.text || round.attack?.objection || "";
+  const question = round.attack?.closing_question;
   return (
     <ChallengeCard engine="devils_advocate" label="Declara tu postura">
-      <RichText text={text} className="text-[15px] text-ink-secondary md:text-[16px]" />
-      {round.attack?.closing_question && !text.includes(round.attack.closing_question) && (
+      <RichText
+        text={question ? withoutQuestions(text) : text}
+        className="text-[15px] text-ink-secondary md:text-[16px]"
+      />
+      {question && (
         <h2 className="mt-4 text-[20px] font-semibold leading-snug tracking-tight text-ink md:text-[22px]">
-          {round.attack.closing_question}
+          {question}
         </h2>
       )}
       <AnswerBox

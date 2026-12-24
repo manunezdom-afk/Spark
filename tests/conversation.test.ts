@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildConversation,
   isHintRequest,
-  needsPayload,
   planMessage,
 } from "@/modules/spark/conversation";
 import { buildMasterSystemPrompt } from "@/modules/spark/prompts/master-system";
@@ -63,14 +62,15 @@ describe("buildConversation", () => {
   it("no envía mensajes vacíos", () => {
     expect(buildConversation(turns(["assistant", "  "]))).toHaveLength(1);
   });
+  it("la indicación del turno va al final y no se arrastra a la siguiente conversación", () => {
+    expect(buildConversation([], "<turno>1</turno>").at(-1)?.content).toBe("Inicia la sesión.\n\n<turno>1</turno>");
+    expect(buildConversation([]).at(-1)?.content).toBe("Inicia la sesión.");
+    const messages = buildConversation(turns(["assistant", "¿Por qué?"], ["user", "Por la luz"]), "<turno>2</turno>");
+    expect(messages.map((m) => m.content.includes("<turno>"))).toEqual([false, false, true]);
+  });
 });
 
 describe("turnos", () => {
-  it("solo el primer turno de Cazar errores lleva bloque", () => {
-    expect(needsPayload("debugger", [])).toBe(true);
-    expect(needsPayload("debugger", turns(["assistant", "x"], ["user", "y"]))).toBe(false);
-    expect(needsPayload("socratic", turns(["assistant", "x"], ["user", "y"]))).toBe(true);
-  });
   it("reconoce las pistas nuevas y las de sesiones anteriores", () => {
     expect(isHintRequest("[Pista] Dame una")).toBe(true);
     expect(isHintRequest("Pista, por favor. Una sola, mínima.")).toBe(true);

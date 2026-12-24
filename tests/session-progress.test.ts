@@ -10,6 +10,7 @@ import {
   readFeynman,
   readHunt,
   readSocratic,
+  withoutQuestions,
 } from "@/modules/spark/progress";
 import type {
   BridgeProposalPayload,
@@ -72,6 +73,23 @@ describe("Preguntas guiadas", () => {
     expect(p.open).toBeNull();
     expect(p.closing).toEqual({ text: "Bien", summary: "La regla", gaps: ["Riesgo"] });
     expect(p.steps[0].grade).toBe(80);
+  });
+
+  it("no repite la pregunta en la entrada, aunque Nova la escriba distinta", () => {
+    const p = readSocratic(
+      turns(["assistant", "Vas bien.\n\nEntonces, si se detiene, ¿qué le pasa a la planta? ¿Por qué?", layer({ question: "¿Qué le pasa a la planta si se detiene?" })]),
+    );
+    expect(p.open?.intro).toBe("Vas bien.");
+  });
+
+  it("tras la última capa cierra, aunque llegue sin bloque", () => {
+    const answered = [1, 2, 3, 4].flatMap((n) => [
+      ["assistant", "", layer({ layer: n as 1 | 2 | 3 | 4, question: `¿Pregunta ${n}?` })] as ["assistant", string, SocraticLayerPayload],
+      ["user", "Respuesta"] as ["user", string],
+    ]);
+    const p = readSocratic(turns(...answered, ["assistant", "Tu regla se sostiene."]));
+    expect(p.open).toBeNull();
+    expect(p.closing).toEqual({ text: "Tu regla se sostiene.", summary: null, gaps: [] });
   });
 
   it("sin bloque estructurado usa el texto como pregunta", () => {
@@ -156,13 +174,22 @@ describe("Conectar temas", () => {
     expect(p.closing?.text).toBe("Sobrevivió una");
     expect(p.bridges[0].quality).toBe("forzada");
   });
+
+  it("tras la tercera conexión cierra, aunque el mapa llegue sin bloque", () => {
+    const answered = [p1, p2, { ...p2, proposal_index: 3 }].flatMap((p) => [
+      ["assistant", "", p] as ["assistant", string, BridgeProposalPayload],
+      ["user", "[Validar] Sí"] as ["user", string],
+    ]);
+    const p = readBridges(turns(["assistant", "Mapa", bridge({})], ["user", "Empecemos"], ...answered, ["assistant", "Quedaron dos."]));
+    expect(p.open).toBeNull();
+    expect(p.closing).toEqual({ text: "Quedaron dos.", graph: { type: "graph_node", nodes: [], edges: [] } });
+  });
 });
 
 describe("Caso real", () => {
   const scene = (over: Partial<RoleplayScenePayload>): RoleplayScenePayload => ({
     type: "roleplay_scene",
     act: 1,
-    scene_label: "Apertura",
     scene_text: "Tengo veinte minutos",
     available_data: [],
     prior_move_consequence: null,
@@ -226,6 +253,18 @@ describe("Cazar errores", () => {
       report: "Mi revisión",
       verdict: "**Veredicto**",
     });
+  });
+});
+
+describe("Texto sin preguntas", () => {
+  it("quita solo las oraciones que preguntan y respeta los párrafos", () => {
+    expect(withoutQuestions("Eso es el resultado. Fíjate: ¿qué llega de la luz? ¿Y qué falta?\n\nTienes dos días.")).toBe(
+      "Eso es el resultado.\n\nTienes dos días.",
+    );
+    expect(withoutQuestions("Declara tu postura.\n\n- «La luz manda.»\n- «Manda el carbono.»\n\n¿Cuál defiendes?")).toBe(
+      "Declara tu postura.\n\n- «La luz manda.»\n- «Manda el carbono.»",
+    );
+    expect(withoutQuestions("¿Por qué?")).toBe("");
   });
 });
 

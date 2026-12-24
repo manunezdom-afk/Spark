@@ -89,12 +89,9 @@ export function isRoleplayScene(p: unknown): p is RoleplayScenePayload {
 
 export function isFeynmanPayload(p: unknown): p is FeynmanPayload {
   if (!isRecord(p) || p.type !== "feynman") return false;
-  return (
-    isNum(p.round) &&
-    isStr(p.child_question) &&
-    p.child_question.length > 0 &&
-    Array.isArray(p.jargon_detected)
-  );
+  // En el cierre no pregunta: cuenta lo que entendió.
+  const says = [p.child_question, p.child_summary].some((t) => isStr(t) && t.length > 0);
+  return isNum(p.round) && says && Array.isArray(p.jargon_detected);
 }
 
 export function isScorePayload(p: unknown): p is ScorePayload {
