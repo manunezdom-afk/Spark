@@ -45,7 +45,7 @@ export function ImportCardsButton({ topicId }: { topicId: string }) {
       ) : (
         <Layers className="h-4 w-4" strokeWidth={1.5} />
       )}
-      {busy ? "Creando…" : "Crear tarjetas"}
+      {busy ? "Creando…" : "Sacarlas de Kairos"}
     </Button>
   );
 }

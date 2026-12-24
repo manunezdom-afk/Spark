@@ -2,10 +2,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowUpRight, ChevronLeft } from "lucide-react";
 
+import { isDue } from "@/lib/spark/cards";
 import { kairosSubjectUrl } from "@/lib/spark/ecosystem";
 import { getTopicMaterials } from "@/lib/spark/kairos-bridge";
 import {
-  getDueFlashcards,
+  getCardInfos,
   getErrorPatterns,
   getMasteryStates,
   getSessions,
@@ -21,6 +22,7 @@ import {
 } from "@/lib/spark/study-plan";
 import { nextReviewLabel, topicStage } from "@/lib/spark/topic-status";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { dayEnd } from "@/lib/time/days";
 import { getUserTimeZone } from "@/lib/time/user-zone";
 
 import { ErrorPatternList } from "@/components/errors/ErrorPatternList";
@@ -28,6 +30,7 @@ import { MasteryRing } from "@/components/mastery/MasteryRing";
 import { SessionList } from "@/components/sessions/SessionList";
 import { DeleteTopicButton } from "@/components/topics/DeleteTopicButton";
 import { EditTopicButton } from "@/components/topics/EditTopicButton";
+import { TopicCards } from "@/components/topics/TopicCards";
 import { TopicNotes } from "@/components/topics/TopicNotes";
 import { StepHero } from "@/components/training/StepHero";
 import { StepRow } from "@/components/training/StepRow";
@@ -52,17 +55,23 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
   if (!topic || topic.user_id !== user.id || topic.is_archived) notFound();
 
   const now = new Date();
-  const [timeZone, mastery, errors, allSessions, dueCards, materials] = await Promise.all([
+  const [timeZone, mastery, errors, allSessions, cards, materials] = await Promise.all([
     getUserTimeZone(),
     getMasteryStates(db, user.id, [id]),
     getErrorPatterns(db, user.id, [id], 50),
     getSessions(db, user.id),
-    getDueFlashcards(db, user.id, id),
+    getCardInfos(db, user.id, id),
     getTopicMaterials(db, user.id, topic.source_note_ids),
   ]);
   const sessions = allSessions.filter((s) => s.topic_ids.includes(id));
   const completed = sessions.filter((s) => s.status === "completed");
-  const [{ level, due, nextReview }] = rankTopics({ topics: [topic], mastery, errors, completed }, now);
+  const [{ level, due, nextReview }] = rankTopics(
+    { topics: [topic], mastery, errors, completed },
+    now,
+    timeZone,
+  );
+  const today = dayEnd(now, timeZone);
+  const cardsDue = cards.filter((c) => isDue(c, today)).length;
 
   // La página ya es del tema: cada paso se titula con su método.
   const methods = chooseMethods(level).map((choice) => ({
@@ -75,7 +84,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
     ...methods,
   ];
   const also: StudyStep[] = [
-    ...(dueCards.length ? [cardsStep(dueCards.length, { topicId: id })] : []),
+    ...(cardsDue ? [cardsStep(cardsDue, { topicId: id })] : []),
     ...others,
     {
       kind: "link",
@@ -91,7 +100,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
   const facts = [
     topicStage(level),
     level.sessions > 0 && `${level.sessions} ${level.sessions === 1 ? "sesión" : "sesiones"}`,
-    due || dueCards.length
+    due || cardsDue
       ? "Le toca repaso"
       : nextReview && nextReviewLabel(nextReview, now, timeZone),
   ];
@@ -119,29 +128,31 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
         <header className="flex items-center gap-5 md:gap-7">
           <MasteryRing score={level.sessions ? level.score : null} size={88} />
           <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] font-medium text-ink-secondary">
-              {topic.is_demo ? "Ejemplo" : topic.category}
-              {topic.kairos_subject_id && (
-                <a
-                  href={kairosSubjectUrl(topic.kairos_subject_id)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 hover:text-ink"
-                >
-                  <span
-                    aria-hidden
-                    className="h-2 w-2 rounded-full"
-                    style={{ background: topic.kairos_color ?? "#A78BFA" }}
-                  />
-                  Ver en Kairos
-                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
-                </a>
-              )}
-            </p>
+            {(topic.is_demo || topic.category) && (
+              <p className="text-[14px] font-medium text-ink-secondary">
+                {topic.is_demo ? "Ejemplo" : topic.category}
+              </p>
+            )}
             <h1 className="mt-0.5 break-words text-[28px] font-semibold leading-[1.1] tracking-tight text-ink md:text-[40px]">
               {topic.title}
             </h1>
             <p className="mt-1.5 text-[15px] text-ink-secondary">{facts.filter(Boolean).join(" · ")}</p>
+            {topic.kairos_subject_id && (
+              <a
+                href={kairosSubjectUrl(topic.kairos_subject_id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1.5 inline-flex items-center gap-1.5 text-[14px] font-medium text-ink-secondary hover:text-ink"
+              >
+                <span
+                  aria-hidden
+                  className="h-2 w-2 rounded-full"
+                  style={{ background: topic.kairos_color ?? "#A78BFA" }}
+                />
+                Ver en Kairos
+                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
+              </a>
+            )}
           </div>
         </header>
       </div>
@@ -171,6 +182,8 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
           <ErrorPatternList errors={errors} />
         </section>
       )}
+
+      <TopicCards topic={topic} cards={cards} until={today} fromKairos={materials.length > 0} />
 
       <TopicNotes topic={topic} materials={materials} />
 

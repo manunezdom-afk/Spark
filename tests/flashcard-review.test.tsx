@@ -17,6 +17,7 @@ const card = (id: string, patch: Partial<SparkFlashcard> = {}) =>
     ease_factor: 2.5,
     interval_days: 1,
     repetitions: 0,
+    next_review_at: "2026-12-24T12:00:00Z",
     ...patch,
   }) as SparkFlashcard;
 
@@ -71,6 +72,67 @@ describe("FlashcardReview", () => {
     fireEvent.keyDown(window, { key: " " });
     fireEvent.keyDown(window, { key: "4" });
     expect(screen.getByText("Repasaste tu tarjeta")).toBeTruthy();
+  });
+});
+
+describe("Practicar", () => {
+  const TODAY = "2026-12-25T03:00:00Z";
+  const later = { next_review_at: "2027-01-10T12:00:00Z" };
+  const sent = () => fetchMock.mock.calls.map(([url, init]) => [url, JSON.parse(String(init.body)).quality]);
+  const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true, json: async () => ({ ok: true }) }));
+  const practice = (cards: SparkFlashcard[]) =>
+    render(<FlashcardReview cards={cards} remaining={0} topicTitles={{}} dueUntil={TODAY} back="/flashcards" />);
+
+  beforeEach(() => {
+    fetchMock.mockClear();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("acertar una que aún no toca no cambia su fecha; fallarla la trae mañana", () => {
+    practice([card("a", later), card("b", later)]);
+    answer("La sabía");
+    expect(sent()).toEqual([]);
+    answer("No la sabía");
+    expect(sent()).toEqual([["/api/flashcards/b/review", 1]]);
+    // Vuelve a preguntarse antes de terminar, pero ya no se guarda otra vez.
+    answer("La sabía");
+    expect(sent()).toHaveLength(1);
+    expect(screen.getByText("Practicaste 2 tarjetas")).toBeTruthy();
+  });
+
+  it("la que tocaba hoy sí queda repasada", () => {
+    practice([card("a")]);
+    answer("La sabía");
+    expect(sent()).toEqual([["/api/flashcards/a/review", 4]]);
+    expect(screen.getByText(/fechas de repaso siguen igual/)).toBeTruthy();
+  });
+});
+
+describe("corregir durante el repaso", () => {
+  const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({ ok: true, json: async () => ({ ok: true }) }));
+  beforeEach(() => {
+    fetchMock.mockClear();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<FlashcardReview cards={[card("a"), card("b")]} remaining={0} topicTitles={{}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver respuesta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar tarjeta" }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("guarda el cambio y sigue con la misma tarjeta", async () => {
+    fireEvent.change(screen.getByLabelText("Respuesta"), { target: { value: "Otra respuesta" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(screen.getByText("Otra respuesta")).toBeTruthy());
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/flashcards/a");
+    expect(screen.getByText("0 de 2")).toBeTruthy();
+  });
+
+  it("borrarla la saca de la cuenta", async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Borrar" }));
+    await waitFor(() => expect(screen.getByText("0 de 1")).toBeTruthy());
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ is_archived: true });
+    expect(screen.getAllByText("Pregunta b").length).toBeGreaterThan(0);
   });
 });
 

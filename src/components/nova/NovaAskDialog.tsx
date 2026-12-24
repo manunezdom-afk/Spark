@@ -116,8 +116,12 @@ export function NovaAskDialog({
     if (ask.kind === "cards") {
       const { created } = await postJson<{ created: number }>("/api/nova/flashcards", { topicId, count: 6 });
       return {
-        answer: `Listo: ${created === 1 ? "agregué una tarjeta" : `agregué ${created} tarjetas`} a tu repaso de hoy.`,
-        next: { href: `/flashcards/review?topic=${topicId}`, label: "Repasarlas" },
+        answer: created
+          ? `Listo: ${created === 1 ? "agregué una tarjeta" : `agregué ${created} tarjetas`} a tu repaso de hoy.`
+          : "Ya tenías todas las tarjetas que saco de estos apuntes. Agrega más material y te hago otras.",
+        next: created
+          ? { href: `/flashcards/review?topic=${topicId}`, label: "Repasarlas" }
+          : { href: `/flashcards/${topicId}`, label: "Ver tus tarjetas" },
       };
     }
     const train = topicId ? { ...TRAIN, href: `${TRAIN.href}?topic=${topicId}` } : TRAIN;

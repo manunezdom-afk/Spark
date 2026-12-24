@@ -3,6 +3,7 @@
 
 import { examTopics } from "@/lib/spark/exams";
 import type { Deadline } from "@/lib/spark/user-context";
+import { dayEnd } from "@/lib/time/days";
 import { formatDaysAhead } from "@/lib/time/relative";
 
 import {
@@ -123,7 +124,11 @@ const RESUME_WINDOW = 72 * HOUR;
 const TEST_REST = 20 * HOUR;
 
 /** Los próximos pasos, el más importante primero. Sin temas, queda vacío. */
-export function buildStudyPlan(snapshot: StudySnapshot, now: Date = new Date()): StudyStep[] {
+export function buildStudyPlan(
+  snapshot: StudySnapshot,
+  now: Date = new Date(),
+  timeZone?: string,
+): StudyStep[] {
   const { activeSessions, cardsDue, completed, deadline } = snapshot;
   const topics = snapshot.topics.filter((t) => !t.is_archived);
   if (!topics.length) return [];
@@ -139,7 +144,7 @@ export function buildStudyPlan(snapshot: StudySnapshot, now: Date = new Date()):
 
   // Un tema con sesión abierta ya está en el plan.
   const busy = new Set(open?.topic_ids ?? []);
-  for (const { topic, level } of rankTopics({ ...snapshot, topics }, now)) {
+  for (const { topic, level } of rankTopics({ ...snapshot, topics }, now, timeZone)) {
     if (!busy.has(topic.id)) steps.push(trainStep(topic, chooseMethods(level)[0]));
   }
   return steps.slice(0, MAX_STEPS);
@@ -209,7 +214,7 @@ export interface TopicOption {
   level: TopicLevel;
   /** Fecha del próximo repaso; null si nunca se entrenó. */
   nextReview: string | null;
-  /** Ya le toca repaso. */
+  /** Hoy le toca repaso. */
   due: boolean;
 }
 
@@ -220,7 +225,9 @@ export interface TopicOption {
 export function rankTopics(
   snapshot: Pick<StudySnapshot, "topics" | "mastery" | "errors" | "completed">,
   now: Date = new Date(),
+  timeZone?: string,
 ): TopicOption[] {
+  const today = dayEnd(now, timeZone).getTime();
   const urgency = ({ level, due }: TopicOption) =>
     level.openErrors > 0 || due ? 0 : level.sessions === 0 ? 1 : 2;
   return snapshot.topics
@@ -232,7 +239,7 @@ export function rankTopics(
         topic,
         level,
         nextReview,
-        due: nextReview !== null && Date.parse(nextReview) <= now.getTime(),
+        due: nextReview !== null && Date.parse(nextReview) < today,
       };
     })
     .sort(

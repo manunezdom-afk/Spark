@@ -4,7 +4,7 @@ import {
   bucketByDay,
   computeStreak,
 } from "@/lib/spark/stats";
-import { dayKey as toYMD, daysUntil } from "@/lib/time/days";
+import { dayEnd, dayKey as toYMD, daysUntil } from "@/lib/time/days";
 
 const NOW = new Date("2026-05-14T15:00:00");
 
@@ -146,5 +146,23 @@ describe("toYMD", () => {
   it("formatea con padding correcto", () => {
     const d = new Date(2026, 0, 5, 10, 0, 0); // 5 enero
     expect(toYMD(d)).toBe("2026-01-05");
+  });
+});
+
+describe("dayEnd", () => {
+  const end = (iso: string, timeZone: string) => dayEnd(new Date(iso), timeZone).toISOString();
+
+  it("es la medianoche de la persona", () => {
+    expect(end("2026-12-24T15:07:33Z", "America/Santiago")).toBe("2026-12-25T03:00:00.000Z");
+    expect(end("2026-12-24T03:00:00Z", "America/Santiago")).toBe("2026-12-25T03:00:00.000Z");
+    expect(end("2026-12-24T02:59:59Z", "America/Santiago")).toBe("2026-12-24T03:00:00.000Z");
+    expect(end("2026-12-24T15:00:00Z", "Asia/Kathmandu")).toBe("2026-12-24T18:15:00.000Z");
+    expect(end("2026-12-24T15:00:00Z", "UTC")).toBe("2026-12-25T00:00:00.000Z");
+  });
+
+  it("aguanta los días de 23 y 25 horas", () => {
+    expect(end("2026-10-25T10:00:00Z", "Europe/Madrid")).toBe("2026-10-25T23:00:00.000Z");
+    expect(end("2026-10-24T22:00:00Z", "Europe/Madrid")).toBe("2026-10-25T23:00:00.000Z");
+    expect(end("2026-03-29T10:00:00Z", "Europe/Madrid")).toBe("2026-03-29T22:00:00.000Z");
   });
 });

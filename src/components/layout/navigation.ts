@@ -18,7 +18,7 @@ export interface NavItem {
 const TODAY: NavItem = { href: "/dashboard", label: "Hoy", Icon: Home, sections: ["dashboard"] };
 const TOPICS: NavItem = { href: "/topics", label: "Temas", Icon: BookMarked, sections: ["topics"] };
 const REVIEW: NavItem = {
-  href: "/flashcards/review",
+  href: "/flashcards",
   label: "Repaso",
   Icon: Layers,
   sections: ["flashcards"],

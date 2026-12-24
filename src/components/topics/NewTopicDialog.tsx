@@ -6,7 +6,6 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { readTopicInput } from "@/lib/spark/topic-input";
-import { cn } from "@/lib/utils/cn";
 import { errorMessage, postJson } from "@/lib/utils/request";
 
 import { Button } from "@/components/ui/button";
@@ -18,6 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Segments } from "@/components/ui/segments";
 import { Textarea } from "@/components/ui/textarea";
 
 import type { SparkTopic } from "@/modules/spark/types";
@@ -25,15 +25,15 @@ import type { SparkTopic } from "@/modules/spark/types";
 import { KairosSubjects } from "./KairosSubjects";
 
 const SOURCES = [
-  { key: "text", label: "Escribir o pegar" },
-  { key: "kairos", label: "Desde Kairos" },
+  { value: "text", label: "Escribir o pegar" },
+  { value: "kairos", label: "Desde Kairos" },
 ] as const;
 
 /** Un tema nuevo: un nombre, unos apuntes pegados o una materia de Kairos. */
 export function NewTopicDialog() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [source, setSource] = useState<(typeof SOURCES)[number]["key"]>("text");
+  const [source, setSource] = useState<(typeof SOURCES)[number]["value"]>("text");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const { title, summary } = readTopicInput(text);
@@ -62,24 +62,7 @@ export function NewTopicDialog() {
           <DialogTitle>Nuevo tema</DialogTitle>
           <DialogDescription>Una materia, un capítulo o una sola idea que quieras dominar.</DialogDescription>
         </DialogHeader>
-        <div role="tablist" className="flex rounded-full bg-black/[0.05] p-1">
-          {SOURCES.map(({ key, label }) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={source === key}
-              disabled={busy}
-              onClick={() => setSource(key)}
-              className={cn(
-                "h-9 flex-1 rounded-full text-[14px] font-semibold transition-colors",
-                source === key ? "bg-white text-ink shadow-soft" : "text-ink-secondary hover:text-ink",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segments options={SOURCES} value={source} disabled={busy} onChange={setSource} />
         {source === "kairos" ? (
           <KairosSubjects />
         ) : (

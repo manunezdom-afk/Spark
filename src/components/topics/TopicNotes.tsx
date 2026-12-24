@@ -7,7 +7,6 @@ import { RichText } from "@/components/ui/rich-text";
 import type { SparkTopic, TopicMaterial } from "@/modules/spark/types";
 
 import { EditTopicButton } from "./EditTopicButton";
-import { ImportCardsButton } from "./ImportCardsButton";
 
 /** De dónde saca Nova las preguntas: lo pegado en Spark y lo escrito en Kairos. */
 export function TopicNotes({ topic, materials }: { topic: SparkTopic; materials: TopicMaterial[] }) {
@@ -32,10 +31,7 @@ export function TopicNotes({ topic, materials }: { topic: SparkTopic; materials:
 
   return (
     <section className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[17px] font-semibold tracking-tight text-ink">Tus apuntes</h2>
-        {materials.length > 0 && <ImportCardsButton topicId={topic.id} />}
-      </div>
+      <h2 className="text-[17px] font-semibold tracking-tight text-ink">Tus apuntes</h2>
       {topic.summary && (
         <details className="group rounded-3xl border border-black/[0.06] bg-white/80 shadow-soft">
           <summary className="flex cursor-pointer list-none items-start gap-3 rounded-3xl p-5 [&::-webkit-details-marker]:hidden">

@@ -9,13 +9,15 @@ import type {
   SparkLearningSession,
   SparkSessionTurn,
   SparkErrorPattern,
+  SparkFlashcard,
 } from '@/modules/spark/types';
 
+import type { CardInfo, CardText } from '@/lib/spark/cards';
 import type { ErrorMatcher } from '@/lib/spark/error-matching';
 import { isExamAbout, nextFocusExam, type FocusEvent } from '@/lib/spark/exams';
 import { aiUsage, type AiUsage } from '@/lib/spark/limits';
 import { nearestDeadline, nextOwnDeadline, type Deadline } from '@/lib/spark/user-context';
-import { assertRead, row, rows } from '@/lib/supabase/read';
+import { allRows, assertRead, row, rows } from '@/lib/supabase/read';
 
 type Client = Awaited<ReturnType<typeof import('@/lib/supabase/server').getSupabaseServerClient>>;
 
@@ -565,21 +567,28 @@ export async function getNextDeadline(
 
 // ── Flashcards ───────────────────────────────────────────────
 
-/** Tarjetas que tocan hoy, de todos los temas o de uno. */
-export async function getDueFlashcards(
+/** Un tema, las tarjetas que no tienen (`null`) o todas (sin decirlo). */
+type DeckFilter = { topicId?: string | null };
+
+/**
+ * Las tarjetas que tocan hasta `until`, la más atrasada primero. Con `ahead`
+ * entran también las que aún no tocan, hasta ese número: es para practicar.
+ */
+export async function getReviewCards(
   db: Client,
   userId: string,
-  topicId?: string
-): Promise<import('@/modules/spark/types').SparkFlashcard[]> {
+  { until, topicId, ahead }: DeckFilter & { until: Date; ahead?: number }
+): Promise<SparkFlashcard[]> {
   let query = db
     .from('spark_flashcards')
     .select('*')
     .eq('user_id', userId)
     .eq('is_archived', false)
-    .lte('next_review_at', new Date().toISOString())
     .order('next_review_at', { ascending: true });
+  query = ahead ? query.limit(ahead) : query.lt('next_review_at', until.toISOString());
   if (topicId) query = query.eq('topic_id', topicId);
-  return rows<import('@/modules/spark/types').SparkFlashcard>(await query);
+  else if (topicId === null) query = query.is('topic_id', null);
+  return rows<SparkFlashcard>(await query);
 }
 
 /** Cuándo vuelve la próxima tarjeta; null si no hay ninguna. */
@@ -599,8 +608,8 @@ export async function getNextFlashcardDate(db: Client, userId: string): Promise<
 export async function getFlashcard(
   db: Client,
   cardId: string
-): Promise<import('@/modules/spark/types').SparkFlashcard | null> {
-  return row<import('@/modules/spark/types').SparkFlashcard>(
+): Promise<SparkFlashcard | null> {
+  return row<SparkFlashcard>(
     await db
       .from('spark_flashcards')
       .select('*')
@@ -609,16 +618,75 @@ export async function getFlashcard(
   );
 }
 
-/** Guarda tarjetas nuevas y devuelve cuántas quedaron (omite las repetidas). */
+/** Las tarjetas guardadas sin su texto: para contarlas y agruparlas. */
+export async function getCardInfos(
+  db: Client,
+  userId: string,
+  topicId?: string
+): Promise<CardInfo[]> {
+  return allRows<CardInfo>((from, to) => {
+    const saved = db
+      .from('spark_flashcards')
+      .select('id, topic_id, interval_days, last_reviewed_at, next_review_at')
+      .eq('user_id', userId)
+      .eq('is_archived', false);
+    return (topicId ? saved.eq('topic_id', topicId) : saved).order('id').range(from, to);
+  });
+}
+
+/** Las tarjetas de un tema (o las que no tienen), la más nueva primero. */
+export async function getDeckCards(
+  db: Client,
+  userId: string,
+  topicId: string | null
+): Promise<SparkFlashcard[]> {
+  const cards = db
+    .from('spark_flashcards')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('is_archived', false);
+  return rows<SparkFlashcard>(
+    await (topicId ? cards.eq('topic_id', topicId) : cards.is('topic_id', null)).order(
+      'created_at',
+      { ascending: false }
+    )
+  );
+}
+
+/** Cambia el texto de una tarjeta, o la quita del repaso. False si no es suya. */
+export async function editFlashcard(
+  db: Client,
+  userId: string,
+  cardId: string,
+  patch: Partial<CardText & { is_archived: boolean }>
+): Promise<boolean> {
+  const changed = rows<{ id: string }>(
+    await db
+      .from('spark_flashcards')
+      .update(patch)
+      .eq('id', cardId)
+      .eq('user_id', userId)
+      .select('id')
+  );
+  return changed.length > 0;
+}
+
+/**
+ * Guarda tarjetas nuevas y devuelve cuántas quedaron: omite las repetidas y
+ * las que la persona ya había quitado. Escritas a mano (`byHand`), una que
+ * quitó antes sí puede volver.
+ */
 export async function insertFlashcards(
   db: Client,
   userId: string,
-  incoming: { topic_id: string | null; session_id: string | null; front: string; back: string; hint?: string | null }[]
+  incoming: (CardText & { topic_id: string | null; session_id: string | null })[],
+  { byHand = false }: { byHand?: boolean } = {}
 ): Promise<number> {
   if (!incoming.length) return 0;
-  const existing = rows<{ front: string }>(
-    await db.from('spark_flashcards').select('front').eq('user_id', userId)
-  );
+  const existing = await allRows<{ front: string }>((from, to) => {
+    const saved = db.from('spark_flashcards').select('front').eq('user_id', userId);
+    return (byHand ? saved.eq('is_archived', false) : saved).order('id').range(from, to);
+  });
   const seen = new Set(existing.map((c) => c.front.trim().toLowerCase()));
   const cards = incoming.filter((c) => {
     const key = c.front.trim().toLowerCase();
@@ -673,16 +741,18 @@ export async function getAllMastery(
   );
 }
 
+/** Cuántas tarjetas tocan hasta `until`. */
 export async function getDueFlashcardsCount(
   db: Client,
-  userId: string
+  userId: string,
+  until: Date
 ): Promise<number> {
   const { count, error } = await db
     .from('spark_flashcards')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId)
     .eq('is_archived', false)
-    .lte('next_review_at', new Date().toISOString());
+    .lt('next_review_at', until.toISOString());
   assertRead(error);
   return count ?? 0;
 }
@@ -692,12 +762,13 @@ export async function getDueFlashcardsCount(
 export async function getFlashcardsBySession(
   db: Client,
   sessionId: string
-): Promise<import('@/modules/spark/types').SparkFlashcard[]> {
-  return rows<import('@/modules/spark/types').SparkFlashcard>(
+): Promise<SparkFlashcard[]> {
+  return rows<SparkFlashcard>(
     await db
       .from('spark_flashcards')
       .select('*')
       .eq('session_id', sessionId)
+      .eq('is_archived', false)
       .order('created_at', { ascending: true })
   );
 }

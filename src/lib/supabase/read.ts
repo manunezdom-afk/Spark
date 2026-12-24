@@ -20,6 +20,21 @@ export function rows<T>({ data, error }: Result): T[] {
   return (data ?? []) as T[];
 }
 
+/** Filas que Supabase entrega como máximo en una consulta. */
+const PAGE = 1000;
+
+/** Todas las filas, aunque sean más de las que caben en una consulta. */
+export async function allRows<T>(
+  page: (from: number, to: number) => PromiseLike<Result>,
+): Promise<T[]> {
+  const all: T[] = [];
+  for (;;) {
+    const batch = rows<T>(await page(all.length, all.length + PAGE - 1));
+    all.push(...batch);
+    if (batch.length < PAGE) return all;
+  }
+}
+
 /** Una fila pedida con `maybeSingle`, o null si no existe. */
 export function row<T>({ data, error }: Result): T | null {
   assertRead(error);

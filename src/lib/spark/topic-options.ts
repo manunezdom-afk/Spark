@@ -5,6 +5,7 @@ import {
   getTopics,
 } from "@/lib/spark/queries";
 import { rankTopics, type TopicOption } from "@/lib/spark/study-plan";
+import { getUserTimeZone } from "@/lib/time/user-zone";
 
 type Client = Awaited<
   ReturnType<typeof import("@/lib/supabase/server").getSupabaseServerClient>
@@ -18,7 +19,7 @@ export async function getTopicOptions(db: Client, userId: string): Promise<Topic
     getErrorPatterns(db, userId, undefined, 200),
     getCompletedSessionsLast(db, userId, 84),
   ]);
-  return rankTopics({ topics, mastery, errors, completed });
+  return rankTopics({ topics, mastery, errors, completed }, new Date(), await getUserTimeZone());
 }
 
 /** Los temas que vienen en la dirección (`?topic=a&topic=b`) y existen. */

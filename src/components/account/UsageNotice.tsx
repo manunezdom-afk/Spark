@@ -31,7 +31,7 @@ export function UsageNotice({ usage, className }: { usage: AiUsage; className?: 
           </>
         ) : (
           <>
-            <Link href="/flashcards/review" className={LINK}>
+            <Link href="/flashcards" className={LINK}>
               Repasar tarjetas
             </Link>{" "}
             no gasta ninguna.

@@ -9,12 +9,41 @@ export function dayKey(date: Date, timeZone?: string): string {
     const day = String(date.getDate()).padStart(2, "0");
     return `${date.getFullYear()}-${month}-${day}`;
   }
-  return new Intl.DateTimeFormat("en-CA", {
+  return dayFormat(timeZone).format(date);
+}
+
+/** Crear un formato es caro y los listados comparan muchas fechas: uno por zona. */
+const formats = new Map<string, Intl.DateTimeFormat>();
+function dayFormat(timeZone: string): Intl.DateTimeFormat {
+  const saved = formats.get(timeZone);
+  if (saved) return saved;
+  const format = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(date);
+  });
+  formats.set(timeZone, format);
+  return format;
+}
+
+/**
+ * El instante en que termina el día de la persona. Lo que toca «hoy» toca
+ * desde la mañana, no a la misma hora en que se repasó la vez anterior.
+ */
+export function dayEnd(now: Date, timeZone?: string): Date {
+  const today = dayKey(now, timeZone);
+  // Un día dura de 23 a 25 horas: se busca en saltos de 15 minutos, los que
+  // separan a las zonas horarias.
+  const step = 15 * 60_000;
+  let from = Math.floor(now.getTime() / step);
+  let to = from + 25 * 4;
+  while (to - from > 1) {
+    const middle = Math.floor((from + to) / 2);
+    if (dayKey(new Date(middle * step), timeZone) === today) from = middle;
+    else to = middle;
+  }
+  return new Date(to * step);
 }
 
 export function shiftDay(key: string, days: number): string {

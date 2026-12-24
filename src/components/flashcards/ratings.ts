@@ -11,6 +11,9 @@ export const RATINGS = [
 
 export type Rating = (typeof RATINGS)[number];
 
+/** Al practicar solo importa si salió o no. */
+export const PRACTICE_RATINGS = [RATINGS[0], RATINGS[2]];
+
 /** Una tarjeta que no se sabía se pregunta otra vez antes de terminar. */
 export const isFailed = (rating: Rating) => rating.quality < 3;
 

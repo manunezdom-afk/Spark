@@ -25,7 +25,7 @@ export function LimitReached({ message }: { message: string }) {
         <p>{message}</p>
       </div>
       <Button asChild className="shrink-0">
-        <Link href={guest ? "/login" : "/flashcards/review"}>
+        <Link href={guest ? "/login" : "/flashcards"}>
           {guest ? "Crear una cuenta" : "Repasar tarjetas"}
           <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
         </Link>

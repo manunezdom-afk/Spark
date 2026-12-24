@@ -16,7 +16,7 @@ import { buildStudyPlan } from "@/lib/spark/study-plan";
 import { upcomingDates } from "@/lib/spark/user-context";
 import { getStudyRhythm } from "@/lib/spark/weekly-stats";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { hourIn } from "@/lib/time/days";
+import { dayEnd, hourIn } from "@/lib/time/days";
 import { formatDaysAhead } from "@/lib/time/relative";
 import { getUserTimeZone } from "@/lib/time/user-zone";
 
@@ -51,7 +51,7 @@ export default async function TodayPage() {
       getAllMastery(db, user.id),
       getErrorPatterns(db, user.id, undefined, 100),
       getSessions(db, user.id, "active"),
-      getDueFlashcardsCount(db, user.id),
+      getDueFlashcardsCount(db, user.id, dayEnd(now, timeZone)),
       getNextDeadline(db, user.id, timeZone),
       getUserContext(db, user.id),
       getStudyRhythm(db, user.id, timeZone, now),
@@ -69,6 +69,7 @@ export default async function TodayPage() {
       deadline,
     },
     now,
+    timeZone,
   );
   const inPlan = [next, ...later].flatMap((s) => (s?.kind === "link" ? (s.sessionId ?? []) : []));
   const otherSessions = activeSessions.filter((s) => !inPlan.includes(s.id));

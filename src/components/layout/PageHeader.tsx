@@ -18,13 +18,13 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <header className="flex items-end justify-between flex-wrap gap-4 mb-10">
-      <div className="flex flex-col gap-2 min-w-0">
-        <h1 className="text-3xl md:text-[40px] font-medium tracking-tight text-ink leading-[1.1]">
+    <header className="mb-8 flex flex-wrap items-end justify-between gap-4 md:mb-10">
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <h1 className="text-[32px] font-semibold leading-[1.1] tracking-tight text-ink md:text-[40px]">
           {title}
         </h1>
         {description && (
-          <p className="text-[14.5px] text-ink-secondary leading-relaxed max-w-2xl">
+          <p className="max-w-2xl text-[15px] leading-relaxed text-ink-secondary">
             {description}
           </p>
         )}

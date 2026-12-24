@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Lightbulb, PartyPopper } from "lucide-react";
+import { ArrowRight, Lightbulb, PartyPopper, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
+import { isDue } from "@/lib/spark/cards";
 import { cn } from "@/lib/utils/cn";
 import { errorMessage, postJson } from "@/lib/utils/request";
 
@@ -14,39 +15,62 @@ import { Button } from "@/components/ui/button";
 
 import type { SparkFlashcard } from "@/modules/spark/types";
 
-import { isFailed, RATINGS, reschedule, returnLabel, type Rating } from "./ratings";
+import { EditCardDialog, toastRemoved } from "./EditCardDialog";
+import { isFailed, PRACTICE_RATINGS, RATINGS, reschedule, returnLabel, type Rating } from "./ratings";
 
 /**
  * Repaso de tarjetas: piensas la respuesta, la ves y dices cómo te fue. Se
  * guarda en segundo plano; si falla, la tarjeta vuelve a la fila.
+ *
+ * Al practicar (`dueUntil`), acertar una que aún no tocaba no cambia su fecha:
+ * solo las falladas vuelven antes.
  */
 export function FlashcardReview({
   cards,
   remaining,
   topicTitles,
+  dueUntil,
+  back = "/dashboard",
 }: {
   cards: SparkFlashcard[];
   /** Las que también tocan hoy pero no entraron en esta tanda. */
   remaining: number;
   topicTitles: Record<string, string>;
+  /** Es una práctica: hasta cuándo es «hoy», para saber cuáles sí tocaban. */
+  dueUntil?: string;
+  /** A dónde ir al terminar. */
+  back?: string;
 }) {
   const router = useRouter();
   const [queue, setQueue] = useState(cards);
   const [revealed, setRevealed] = useState(false);
   const [hint, setHint] = useState(false);
+  const [editing, setEditing] = useState(false);
   /** Las que no salieron a la primera. */
   const [missed, setMissed] = useState<string[]>([]);
+  const [total, setTotal] = useState(cards.length);
   const card = queue[0];
-  const done = cards.length - queue.length;
+  const done = total - queue.length;
+  const practice = dueUntil !== undefined;
+  const keepsDate = (c: SparkFlashcard) =>
+    practice && (missed.includes(c.id) || !isDue(c, new Date(dueUntil)));
+  const ratings: readonly Rating[] = practice ? PRACTICE_RATINGS : RATINGS;
+
+  const next = () => {
+    setRevealed(false);
+    setHint(false);
+  };
 
   const rate = (rating: Rating) => {
     if (!card) return;
-    const next = { ...card, ...reschedule(card, rating) };
     const failed = isFailed(rating);
+    const saves = failed ? !missed.includes(card.id) || !practice : !keepsDate(card);
     if (failed && !missed.includes(card.id)) setMissed([...missed, card.id]);
-    setQueue((q) => (failed ? [...q.slice(1), next] : q.slice(1)));
-    setRevealed(false);
-    setHint(false);
+    setQueue((q) =>
+      failed ? [...q.slice(1), { ...card, ...reschedule(card, rating) }] : q.slice(1),
+    );
+    next();
+    if (!saves) return;
     postJson(`/api/flashcards/${card.id}/review`, { quality: rating.quality }).catch((err) => {
       toast.error(`No se guardó esa respuesta. ${errorMessage(err)}`);
       if (!failed) setQueue((q) => [...q, card]);
@@ -61,8 +85,8 @@ export function FlashcardReview({
     if (!revealed && (e.key === " " || e.key === "Enter")) {
       e.preventDefault();
       setRevealed(true);
-    } else if (revealed && RATINGS[Number(e.key) - 1]) {
-      rate(RATINGS[Number(e.key) - 1]);
+    } else if (revealed && ratings[Number(e.key) - 1]) {
+      rate(ratings[Number(e.key) - 1]);
     }
   };
   useEffect(() => {
@@ -72,15 +96,31 @@ export function FlashcardReview({
   }, []);
 
   if (!card) {
-    const first = cards.length - missed.length;
+    if (!total) {
+      return (
+        <EmptyState
+          Icon={PartyPopper}
+          title="No queda ninguna"
+          description="Borraste las tarjetas de esta tanda."
+          action={
+            <Button asChild variant="spark" size="lg">
+              <Link href={back}>Volver</Link>
+            </Button>
+          }
+        />
+      );
+    }
+    const verb = practice ? "Practicaste" : "Repasaste";
     return (
       <EmptyState
         Icon={PartyPopper}
-        title={cards.length === 1 ? "Repasaste tu tarjeta" : `Repasaste ${cards.length} tarjetas`}
+        title={total === 1 ? `${verb} tu tarjeta` : `${verb} ${total} tarjetas`}
         description={
           missed.length
-            ? `Te salieron ${first} a la primera. Las que costaron vuelven mañana.`
-            : "Todas a la primera. Cada una volverá justo antes de que la olvides."
+            ? `Te salieron ${total - missed.length} a la primera. Las que costaron vuelven mañana.`
+            : practice
+              ? "Todas a la primera. Sus fechas de repaso siguen igual."
+              : "Todas a la primera. Cada una volverá justo antes de que la olvides."
         }
         action={
           remaining > 0 ? (
@@ -89,7 +129,7 @@ export function FlashcardReview({
             </Button>
           ) : (
             <Button asChild variant="spark" size="lg">
-              <Link href="/dashboard">
+              <Link href={practice ? back : "/dashboard"}>
                 Seguir
                 <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
               </Link>
@@ -106,17 +146,17 @@ export function FlashcardReview({
         <div
           role="progressbar"
           aria-valuenow={done}
-          aria-valuemax={cards.length}
+          aria-valuemax={total}
           aria-label="Tarjetas repasadas"
           className="h-2.5 flex-1 overflow-hidden rounded-full bg-black/[0.06]"
         >
           <div
             className="h-full rounded-full bg-gradient-spark transition-[width] duration-500"
-            style={{ width: `${(done / cards.length) * 100}%` }}
+            style={{ width: `${(done / total) * 100}%` }}
           />
         </div>
         <span className="text-[14px] font-semibold text-ink-secondary">
-          {done} de {cards.length}
+          {done} de {total}
         </span>
       </div>
 
@@ -161,7 +201,18 @@ export function FlashcardReview({
             aria-hidden={!revealed}
             className="flex min-h-[300px] flex-col rounded-[28px] border-2 border-spark/40 bg-white p-6 shadow-lift [backface-visibility:hidden] [transform:rotateY(180deg)] md:min-h-[340px] md:p-9"
           >
-            <p className="text-[14px] font-medium leading-snug text-ink-secondary">{card.front}</p>
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-[14px] font-medium leading-snug text-ink-secondary">{card.front}</p>
+              <button
+                type="button"
+                aria-label="Editar tarjeta"
+                tabIndex={revealed ? undefined : -1}
+                onClick={() => setEditing(true)}
+                className="-mr-2 -mt-2 grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-tertiary transition-colors hover:bg-black/[0.05] hover:text-ink"
+              >
+                <Pencil className="h-4 w-4" strokeWidth={1.5} />
+              </button>
+            </div>
             <p className="my-auto whitespace-pre-wrap py-6 text-center text-[19px] font-medium leading-relaxed text-ink [text-wrap:pretty] md:text-[22px]">
               {card.back}
             </p>
@@ -172,8 +223,8 @@ export function FlashcardReview({
       {revealed ? (
         <div>
           <p className="mb-3 text-center text-[15px] font-medium text-ink">¿Cómo te fue?</p>
-          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
-            {RATINGS.map((rating) => (
+          <div className={cn("grid grid-cols-2 gap-2.5", !practice && "md:grid-cols-4")}>
+            {ratings.map((rating) => (
               <button
                 key={rating.quality}
                 type="button"
@@ -184,7 +235,9 @@ export function FlashcardReview({
                 )}
               >
                 <span className="text-[15px] font-semibold">{rating.label}</span>
-                <span className="text-[13px] opacity-80">{returnLabel(card, rating)}</span>
+                <span className="text-[13px] opacity-80">
+                  {!isFailed(rating) && keepsDate(card) ? "sigue su fecha" : returnLabel(card, rating)}
+                </span>
               </button>
             ))}
           </div>
@@ -196,6 +249,24 @@ export function FlashcardReview({
           </Button>
           <p className="text-[14px] text-ink-secondary">Respóndela en voz alta antes de mirar.</p>
         </div>
+      )}
+
+      {editing && (
+        <EditCardDialog
+          card={card}
+          onClose={() => setEditing(false)}
+          onSaved={(saved) => setQueue((q) => q.map((c) => (c.id === saved.id ? saved : c)))}
+          onRemoved={(removed) => {
+            setQueue((q) => q.filter((c) => c.id !== removed.id));
+            setMissed((ids) => ids.filter((id) => id !== removed.id));
+            setTotal((n) => n - 1);
+            next();
+            toastRemoved(removed, () => {
+              setQueue((q) => [...q, removed]);
+              setTotal((n) => n + 1);
+            });
+          }}
+        />
       )}
     </div>
   );

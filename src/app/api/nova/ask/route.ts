@@ -18,6 +18,7 @@ import {
 import { buildStudyPlan, rankTopics } from "@/lib/spark/study-plan";
 import { topicNeed } from "@/lib/spark/topic-status";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { dayEnd } from "@/lib/time/days";
 import { formatDaysAhead } from "@/lib/time/relative";
 import { getUserTimeZone } from "@/lib/time/user-zone";
 
@@ -102,13 +103,14 @@ type Client = Awaited<ReturnType<typeof getSupabaseServerClient>>;
 /** Lo que Nova necesita saber de la persona para aconsejarla. */
 async function describeSituation(db: Client, userId: string, topicId?: string): Promise<string> {
   const now = new Date();
+  const timeZone = await getUserTimeZone();
   const [profile, topics, mastery, errors, cardsDue, deadline, sessions] = await Promise.all([
     getUserContext(db, userId),
     getTopics(db, userId),
     getAllMastery(db, userId),
     getErrorPatterns(db, userId, undefined, 100),
-    getDueFlashcardsCount(db, userId),
-    getNextDeadline(db, userId, await getUserTimeZone()),
+    getDueFlashcardsCount(db, userId, dayEnd(now, timeZone)),
+    getNextDeadline(db, userId, timeZone),
     getSessions(db, userId),
   ]);
   const snapshot = {
@@ -121,8 +123,8 @@ async function describeSituation(db: Client, userId: string, topicId?: string): 
     completed: sessions.filter((s) => s.status === "completed"),
   };
   // Lo mismo que ve en Hoy: Nova y la pantalla no pueden aconsejar distinto.
-  const [next] = buildStudyPlan(snapshot, now);
-  const own = rankTopics({ ...snapshot, topics: topics.filter((t) => !t.is_demo) }, now);
+  const [next] = buildStudyPlan(snapshot, now, timeZone);
+  const own = rankTopics({ ...snapshot, topics: topics.filter((t) => !t.is_demo) }, now, timeZone);
 
   const career = [profile?.career, profile?.user_role].filter(Boolean).join(", ");
   const lines = [

@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 
-import { getDueFlashcards } from "@/lib/spark/queries";
+import { buildDecks } from "@/lib/spark/cards";
+import { getCardInfos } from "@/lib/spark/queries";
 import { getTopicOptions } from "@/lib/spark/topic-options";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { dayEnd } from "@/lib/time/days";
 import { getUserTimeZone } from "@/lib/time/user-zone";
 
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -23,11 +25,12 @@ export default async function TopicsPage() {
   if (!user) redirect("/login");
 
   const now = new Date();
-  const [options, dueCards, timeZone] = await Promise.all([
+  const [options, cards, timeZone] = await Promise.all([
     getTopicOptions(db, user.id),
-    getDueFlashcards(db, user.id),
+    getCardInfos(db, user.id),
     getUserTimeZone(),
   ]);
+  const decks = buildDecks(cards, dayEnd(now, timeZone));
 
   return (
     <div className="mx-auto w-full max-w-5xl animate-fade-up px-4 py-6 md:p-12">
@@ -44,7 +47,7 @@ export default async function TopicsPage() {
               <li key={option.topic.id}>
                 <TopicCard
                   option={option}
-                  cardsDue={dueCards.filter((c) => c.topic_id === option.topic.id).length}
+                  cardsDue={decks.find((d) => d.topicId === option.topic.id)?.due ?? 0}
                   now={now}
                   timeZone={timeZone}
                 />

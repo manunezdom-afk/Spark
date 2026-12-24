@@ -36,7 +36,7 @@ src/
       topics/          # temas, su dominio y sus apuntes
       sessions/        # historial, new (elegir método), [id], [id]/summary
       tests/           # new, [sessionId], [sessionId]/results
-      flashcards/      # repaso del día
+      flashcards/      # Repaso: mazos, [deck] y review (repasar o practicar)
       mastery/         # progreso
       errors/          # errores que se repiten
       cuenta/          # perfil, fechas, límite del día, instalar
@@ -44,7 +44,7 @@ src/
       sessions/        # crear, listar, /:id/message (SSE), /:id/complete
       tests/           # generate, submit
       topics/          # crear, editar, borrar, ejemplo
-      flashcards/      # /:id repaso
+      flashcards/      # crear, /:id corregir o borrar, /:id/review
       nova/            # preguntar, resumir, tarjetas desde apuntes
       bridge/kairos/   # traer materias y apuntes de Kairos
       account/claim/   # pasar lo del invitado a su cuenta
@@ -75,7 +75,7 @@ src/
 2. `/dashboard` (Hoy) calcula el próximo paso: repasar, corregir un error, entrenar lo más débil o un simulacro si hay una prueba cerca. Las fechas salen de Focus y de `/cuenta`.
 3. `/sessions/[id]` → cada método tiene su pantalla y sus pasos. Nova responde en streaming y el avance queda guardado: se puede salir y volver.
 4. Al terminar, el evaluador pone nota, registra errores y crea tarjetas; SM-2 agenda el próximo repaso.
-5. `/flashcards/review` → repaso del día.
+5. `/flashcards` (Repaso) → lo que toca hoy, los mazos por tema y lo que viene en la semana. Las tarjetas también se escriben a mano o se pegan en lista; practicar no mueve las fechas de las que se aciertan.
 
 Quien entra sin cuenta conserva todo al crearla (`lib/spark/claim-guest.ts`).
 

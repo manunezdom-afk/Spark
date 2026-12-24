@@ -23,6 +23,7 @@ export function StepHero({
   aside?: ReactNode;
 }) {
   const { Icon, label } = stepLook(step);
+  const meta = stepMeta(step, label);
   return (
     <section className="spark-hero relative rounded-[28px] p-6 text-white shadow-lift sm:p-8 md:p-10">
       <div className="flex items-center justify-between gap-8">
@@ -51,10 +52,12 @@ export function StepHero({
               {step.cta}
               <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
             </StepAction>
-            <span className="inline-flex items-center gap-2 text-[14px] font-medium text-white/90">
-              <Icon className="h-4 w-4 md:hidden" strokeWidth={1.5} aria-hidden />
-              {stepMeta(step, label)}
-            </span>
+            {meta && (
+              <span className="inline-flex items-center gap-2 text-[14px] font-medium text-white/90">
+                <Icon className="h-4 w-4 md:hidden" strokeWidth={1.5} aria-hidden />
+                {meta}
+              </span>
+            )}
             {aside}
           </div>
         </div>
