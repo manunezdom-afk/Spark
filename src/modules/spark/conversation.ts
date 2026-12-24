@@ -1,7 +1,7 @@
 // Funciones puras sobre los turnos de una sesión, compartidas por el servidor
 // (qué se le manda a la IA) y las pantallas (en qué punto va la sesión).
 
-import type { LearningEngine, SparkSessionTurn } from "./types";
+import type { LearningEngine, SendMessageRequest, SparkSessionTurn } from "./types";
 
 /** Largo máximo de una respuesta del usuario. */
 export const MAX_ANSWER_CHARS = 8000;
@@ -32,6 +32,27 @@ export function buildConversation(turns: SparkSessionTurn[]): Message[] {
     }
   }
   return messages;
+}
+
+/**
+ * Qué hacer con lo que manda la pantalla, según lo que ya está guardado:
+ * - `save`: es una respuesta nueva. Se guarda y Nova contesta.
+ * - `reply`: no hay nada nuevo que guardar, pero falta la respuesta de Nova.
+ * - `sync`: no falta nada; la pantalla iba atrasada y solo hay que ponerla al día.
+ *
+ * Una pantalla se atrasa al volver atrás, si la conexión se corta justo después
+ * de guardar o si la sesión siguió en otro dispositivo. Lo que mande entonces
+ * no se guarda: contestaría una pregunta que ya no es la que está en curso.
+ */
+export function planMessage(
+  request: SendMessageRequest,
+  saved: SparkSessionTurn[],
+): "save" | "reply" | "sync" {
+  // Las versiones anteriores de la app empezaban con un mensaje «[Inicio]».
+  const nothingNew = request.retry === true || request.content?.trim().startsWith("[Inicio]");
+  const behind = request.known !== undefined && request.known < saved.length;
+  if (!nothingNew && !behind) return "save";
+  return saved.at(-1)?.role === "assistant" ? "sync" : "reply";
 }
 
 /** ¿El próximo turno de Nova tiene que traer un bloque estructurado? */

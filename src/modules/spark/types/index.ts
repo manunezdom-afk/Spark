@@ -523,8 +523,10 @@ export interface TopicMaterial {
 export interface SendMessageRequest {
   session_id?: string;
   content?: string;
-  /** Vuelve a pedir la respuesta del último mensaje, sin guardarlo otra vez. */
+  /** Pide la respuesta que falta (la primera, o la del último mensaje) sin guardar nada. */
   retry?: boolean;
+  /** Cuántos turnos conoce la pantalla. Si hay más guardados, quedó atrasada. */
+  known?: number;
 }
 
 export interface EngineContext {

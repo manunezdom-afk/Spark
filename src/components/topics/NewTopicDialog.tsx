@@ -43,7 +43,6 @@ export function NewTopicDialog() {
     try {
       const { topic } = await postJson<{ topic: SparkTopic }>("/api/topics", { title, summary });
       router.push(`/topics/${topic.id}`);
-      router.refresh();
     } catch (err) {
       setBusy(false);
       toast.error(errorMessage(err));

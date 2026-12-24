@@ -18,7 +18,16 @@ import type { SparkLearningSession, SparkSessionTurn } from "@/modules/spark/typ
  */
 export type EngineStatus = "idle" | "streaming" | "completing" | "error";
 
-const KICKOFF = "[Inicio] Comienza la sesión según tu rol y contexto.";
+/**
+ * Lo último que se supo de cada sesión. Al volver atrás, Next arma la pantalla
+ * con los datos de cuando se entró, y la sesión parecería sin empezar.
+ */
+const latestTurns = new Map<string, SparkSessionTurn[]>();
+
+function freshest(sessionId: string, initial: SparkSessionTurn[]): SparkSessionTurn[] {
+  const seen = latestTurns.get(sessionId);
+  return seen && seen.length > initial.length ? seen : initial;
+}
 
 /** Lleva la conversación con Nova. Cada método dibuja su propia pantalla. */
 export function useSessionEngine({
@@ -29,7 +38,8 @@ export function useSessionEngine({
   initialTurns: SparkSessionTurn[];
 }) {
   const router = useRouter();
-  const [turns, setTurns] = useState(initialTurns);
+  const [turns, setTurns] = useState(() => freshest(session.id, initialTurns));
+  const turnsRef = useRef(turns);
   const [streamingText, setStreamingText] = useState("");
   const [status, setStatus] = useState<EngineStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -45,14 +55,29 @@ export function useSessionEngine({
       setErrorMessage(null);
 
       // El arranque y los reintentos no dependen de guardar un mensaje nuevo.
-      let saved = body.retry === true || body.content === KICKOFF;
+      let saved = body.retry === true;
       let answered = false;
       let failure: string | null = null;
 
-      const addTurn = (turn: SparkSessionTurn) =>
-        setTurns((prev) => (prev.some((t) => t.id === turn.id) ? prev : [...prev, turn]));
+      const update = (next: SparkSessionTurn[]) => {
+        turnsRef.current = next;
+        latestTurns.set(session.id, next);
+        setTurns(next);
+      };
+      const addTurn = (turn: SparkSessionTurn) => {
+        if (!turnsRef.current.some((t) => t.id === turn.id)) update([...turnsRef.current, turn]);
+      };
 
-      await postSSE(`/api/sessions/${session.id}/message`, body, {
+      const message = { ...body, known: turnsRef.current.length };
+      await postSSE(`/api/sessions/${session.id}/message`, message, {
+        // La sesión iba más adelante que esta pantalla. Si lo último que hay es
+        // justo lo que se envió, sí se había guardado: se cortó la conexión.
+        turns: (data) => {
+          const all = data as SparkSessionTurn[];
+          const lastAnswer = [...all].reverse().find((t) => t.role === "user");
+          saved ||= lastAnswer?.content === body.content;
+          update(all);
+        },
         "user-turn": (data) => {
           saved = true;
           addTurn(data as SparkSessionTurn);
@@ -72,18 +97,19 @@ export function useSessionEngine({
       setStreamingText("");
       if (answered) {
         setStatus("idle");
-        return true;
+        if (!saved) toast("Esta sesión ya había avanzado. Te dejo donde quedó.");
+        return saved;
       }
-      const message = failure ?? "La conexión se cortó antes de que Nova terminara.";
+      const problem = failure ?? "La conexión se cortó antes de que Nova terminara.";
       if (saved) {
-        setErrorMessage(message);
+        setErrorMessage(problem);
         setStatus("error");
       } else {
         // No llegó a guardarse: la pregunta sigue abierta y el usuario
         // conserva su texto para volver a enviarlo. El límite del día se
         // queda en pantalla: insistir no sirve y hay que decir qué hacer.
-        if (isLimitMessage(message)) setErrorMessage(message);
-        else toast.error(message);
+        if (isLimitMessage(problem)) setErrorMessage(problem);
+        else toast.error(problem);
         setStatus("idle");
       }
       return saved;
@@ -97,16 +123,13 @@ export function useSessionEngine({
   useEffect(() => {
     if (startedRef.current || session.status !== "active") return;
     startedRef.current = true;
-    if (initialTurns.length === 0) void request({ content: KICKOFF });
-    else if (initialTurns.at(-1)?.role === "user") void request({ retry: true });
-  }, [initialTurns, request, session.status]);
+    if (turnsRef.current.at(-1)?.role !== "assistant") void request({ retry: true });
+  }, [request, session.status]);
 
   /** Envía una respuesta. Devuelve false si no llegó a guardarse. */
   const send = useCallback((content: string) => request({ content }), [request]);
 
-  const retry = useCallback(() => {
-    void request(turns.length === 0 ? { content: KICKOFF } : { retry: true });
-  }, [request, turns.length]);
+  const retry = useCallback(() => void request({ retry: true }), [request]);
 
   const complete = useCallback(async () => {
     if (busyRef.current) return;

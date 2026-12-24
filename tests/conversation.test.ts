@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildConversation, isHintRequest, needsPayload } from "@/modules/spark/conversation";
+import {
+  buildConversation,
+  isHintRequest,
+  needsPayload,
+  planMessage,
+} from "@/modules/spark/conversation";
 import { buildMasterSystemPrompt } from "@/modules/spark/prompts/master-system";
 import { PAYLOAD_FORMATS } from "@/modules/spark/prompts/payload-formats";
 import { validatePayloadForEngine } from "@/modules/spark/types/payload-guards";
@@ -73,5 +78,32 @@ describe("turnos", () => {
   });
   it("nunca muestra un bloque a medio escribir", () => {
     expect(stripJsonBlock('Hola\n```json\n{"type":')).toBe("Hola");
+  });
+});
+
+describe("qué hacer con lo que manda la pantalla", () => {
+  const asked = turns(["assistant", "¿Qué es?"]);
+  const waiting = turns(["assistant", "¿Qué es?"], ["user", "Un proceso"]);
+  const further = turns(["assistant", "¿Qué es?"], ["user", "Un proceso"], ["assistant", "¿Por qué?"]);
+
+  it("una respuesta nueva se guarda", () => {
+    expect(planMessage({ content: "Un proceso", known: 1 }, asked)).toBe("save");
+    expect(planMessage({ content: "Un proceso" }, asked)).toBe("save");
+  });
+
+  it("empezar o reintentar no guarda nada: solo pide lo que falta", () => {
+    expect(planMessage({ retry: true, known: 0 }, [])).toBe("reply");
+    expect(planMessage({ retry: true, known: 2 }, waiting)).toBe("reply");
+    expect(planMessage({ retry: true, known: 1 }, asked)).toBe("sync");
+  });
+
+  it("volver a una sesión empezada nunca guarda el arranque como respuesta", () => {
+    expect(planMessage({ content: "[Inicio] Comienza la sesión." }, asked)).toBe("sync");
+    expect(planMessage({ content: "[Inicio] Comienza la sesión." }, [])).toBe("reply");
+  });
+
+  it("si la pantalla iba atrasada, se pone al día en vez de contestar otra pregunta", () => {
+    expect(planMessage({ content: "Un proceso", known: 1 }, further)).toBe("sync");
+    expect(planMessage({ content: "Un proceso", known: 1 }, waiting)).toBe("reply");
   });
 });

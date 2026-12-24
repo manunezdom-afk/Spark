@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "sonner";
 
+import { NavigationNudge } from "@/components/providers/NavigationNudge";
 import { ServiceWorkerUpdater } from "@/components/ServiceWorkerUpdater";
 
 import "./globals.css";
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="es" className={sans.variable}>
       <body className="bg-spark-radial min-h-dvh">
         {children}
+        <NavigationNudge />
         <ServiceWorkerUpdater />
         <Toaster
           position="top-center"

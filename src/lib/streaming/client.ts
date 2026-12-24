@@ -1,6 +1,8 @@
 // Client-side helper that consumes a Spark SSE response and dispatches events.
 
 export type SSEHandlers = {
+  /** Todos los turnos guardados: la pantalla iba atrasada. */
+  turns?: (data: unknown) => void;
   "user-turn"?: (data: unknown) => void;
   "text-delta"?: (data: { chunk: string }) => void;
   payload?: (data: unknown) => void;

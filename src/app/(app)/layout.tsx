@@ -7,6 +7,7 @@ import { MobileTopBar } from "@/components/layout/MobileTopBar";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { NovaAskProvider } from "@/components/nova/NovaAskProvider";
 import { ClaimNotice } from "@/components/providers/ClaimNotice";
+import { FreshOnBack } from "@/components/providers/FreshOnBack";
 import { KairosBridgeProvider } from "@/components/providers/KairosBridgeProvider";
 import { TimeZoneSync } from "@/components/providers/TimeZoneSync";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -18,6 +19,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <NovaAskProvider>
           <TimeZoneSync />
           <ClaimNotice />
+          <FreshOnBack />
           <KairosBridgeProvider />
           <div className="flex min-h-dvh bg-background">
             <Sidebar />

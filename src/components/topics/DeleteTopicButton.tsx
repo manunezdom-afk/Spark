@@ -28,7 +28,6 @@ export function DeleteTopicButton({
     try {
       await sendJson("DELETE", `/api/topics/${topic.id}`);
       router.replace("/topics");
-      router.refresh();
     } catch (err) {
       setBusy(false);
       toast.error(errorMessage(err));

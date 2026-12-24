@@ -17,10 +17,15 @@ import {
 import { limitMessage, lowUsageWarning } from "@/lib/spark/limits";
 import { emptyUserContext } from "@/lib/spark/user-context";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
-import { sseStream, extractJsonPayload, stripJsonBlock } from "@/lib/streaming/sse";
+import { sseStream, extractJsonPayload, stripJsonBlock, type SSEEvent } from "@/lib/streaming/sse";
 import { buildMasterSystemPrompt } from "@/modules/spark/prompts/master-system";
 import { buildPayloadRepairRequest } from "@/modules/spark/prompts/payload-formats";
-import { buildConversation, MAX_ANSWER_CHARS, needsPayload } from "@/modules/spark/conversation";
+import {
+  buildConversation,
+  MAX_ANSWER_CHARS,
+  needsPayload,
+  planMessage,
+} from "@/modules/spark/conversation";
 import { validatePayloadForEngine } from "@/modules/spark/types/payload-guards";
 import type {
   EngineContext,
@@ -43,8 +48,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
   const body = (await request.json().catch(() => ({}))) as SendMessageRequest;
   const content = body.content?.trim() ?? "";
-  const isRetry = body.retry === true;
-  if (!content && !isRetry) {
+  if (!content && body.retry !== true) {
     return NextResponse.json({ error: "Escribe algo antes de enviar." }, { status: 400 });
   }
   if (content.length > MAX_ANSWER_CHARS) {
@@ -62,26 +66,24 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     return NextResponse.json({ error: "La sesión ya finalizó" }, { status: 409 });
   }
 
+  const priorTurns = await getSessionTurns(db, sessionId);
+  const plan = planMessage(body, priorTurns);
+  if (plan === "sync") {
+    return sseStream(async (push, close) => {
+      pushSaved(push, priorTurns);
+      close();
+    });
+  }
+
   const usage = await getAiUsage(db, user);
   if (!usage.left) return NextResponse.json({ error: limitMessage(usage) }, { status: 429 });
 
-  const [priorTurns, userCtx, topics, mastery, errors] = await Promise.all([
-    getSessionTurns(db, sessionId),
+  const [userCtx, topics, mastery, errors] = await Promise.all([
     getUserContext(db, user.id),
     getTopicsByIds(db, session.topic_ids),
     getMasteryStates(db, user.id, session.topic_ids),
     getErrorPatterns(db, user.id, session.topic_ids),
   ]);
-
-  // Reintento cuando la respuesta sí se había guardado (se cortó la conexión
-  // al final): se devuelve la misma, sin volver a pedirla.
-  const lastTurn = priorTurns.at(-1);
-  if (isRetry && lastTurn?.role === "assistant") {
-    return sseStream(async (push, close) => {
-      push({ event: "done", data: { turn: lastTurn } });
-      close();
-    });
-  }
 
   const ctx: EngineContext = {
     user: userCtx ?? emptyUserContext(user.id),
@@ -122,13 +124,8 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     scopeInstruction +
     (kairosContext ? `\n\n${kairosContext}` : "");
 
-  // El arranque no se guarda como mensaje del usuario: no lo escribió él.
-  // Un reintento tampoco: su mensaje ya está guardado.
-  const isKickoff =
-    priorTurns.length === 0 && (isRetry || content.startsWith("[Inicio]"));
-
   let userTurn: SparkSessionTurn | null = null;
-  if (!isKickoff && !isRetry) {
+  if (plan === "save") {
     try {
       userTurn = await appendTurn(db, {
         session_id: sessionId,
@@ -157,6 +154,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
   return sseStream(async (push, close, signal) => {
     if (userTurn) push({ event: "user-turn", data: userTurn });
+    else if (priorTurns.length) push({ event: "turns", data: priorTurns });
 
     if (kairosFailed) {
       push({
@@ -221,12 +219,21 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         throw new UserFacingError("La respuesta de Nova llegó vacía. Intenta de nuevo.");
       }
 
+      // Mientras Nova respondía, la sesión pudo avanzar por otro lado (se salió
+      // y se volvió a entrar): vale la respuesta que ya se guardó, no dos.
+      const turnIndex = await getNextTurnIndex(db, sessionId);
+      if (turnIndex !== (history.at(-1)?.turn_index ?? -1) + 1) {
+        pushSaved(push, await getSessionTurns(db, sessionId));
+        close();
+        return;
+      }
+
       const assistantTurn = await appendTurn(db, {
         session_id: sessionId,
         role: "assistant",
         content: displayText,
         payload,
-        turn_index: await getNextTurnIndex(db, sessionId),
+        turn_index: turnIndex,
       });
 
       if (payload) push({ event: "payload", data: payload });
@@ -246,4 +253,10 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       close();
     }
   });
+}
+
+/** Pone al día una pantalla atrasada con lo que ya está guardado. */
+function pushSaved(push: (event: SSEEvent) => void, turns: SparkSessionTurn[]) {
+  push({ event: "turns", data: turns });
+  push({ event: "done", data: { turn: turns.at(-1) } });
 }
