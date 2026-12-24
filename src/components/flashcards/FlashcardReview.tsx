@@ -120,12 +120,15 @@ export function FlashcardReview({
         </span>
       </div>
 
-      {/* Las dos caras ocupan la misma celda: la tarjeta crece con el texto. */}
-      <div className="[perspective:1600px]">
+      {/* Las dos caras ocupan la misma celda: la tarjeta crece con el texto. La
+          entrada va por fuera: su animación taparía el giro. */}
+      <div
+        key={`${card.id}-${card.repetitions}-${queue.length}`}
+        className="animate-scale-in [perspective:1600px]"
+      >
         <div
-          key={`${card.id}-${card.repetitions}-${queue.length}`}
           className={cn(
-            "grid animate-scale-in transition-transform duration-500 ease-out [transform-style:preserve-3d] motion-reduce:transition-none [&>*]:[grid-area:1/1]",
+            "grid transition-transform duration-500 ease-out [transform-style:preserve-3d] motion-reduce:transition-none [&>*]:[grid-area:1/1]",
             revealed && "[transform:rotateY(180deg)]",
           )}
         >

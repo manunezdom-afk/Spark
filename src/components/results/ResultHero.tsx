@@ -8,6 +8,12 @@ import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
 import type { LearningEngine } from "@/modules/spark/types";
 
+/** Un dato corto bajo el título: «8 min». */
+export interface ResultChip {
+  icon: ReactNode;
+  text: string;
+}
+
 const RADIUS = 52;
 const LENGTH = 2 * Math.PI * RADIUS;
 const BURST = Array.from({ length: 12 }, (_, i) => i * 30);
@@ -23,7 +29,7 @@ export function ResultHero({
   score: number;
   /** De qué se trató: los temas. */
   subject: string;
-  chips: ReactNode[];
+  chips: ResultChip[];
 }) {
   const theme = getEngineTheme(engine);
   const shown = useCountUp(score);
@@ -78,12 +84,13 @@ export function ResultHero({
           </h1>
           <p className="mt-2 text-[16px] leading-snug text-white/90 md:text-[17px]">{subject}</p>
           <ul className="mt-5 flex flex-wrap justify-center gap-2 md:justify-start">
-            {chips.map((chip, i) => (
+            {chips.map(({ icon, text }) => (
               <li
-                key={i}
+                key={text}
                 className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/[0.18] px-3.5 text-[13px] font-semibold"
               >
-                {chip}
+                {icon}
+                {text}
               </li>
             ))}
           </ul>

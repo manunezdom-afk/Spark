@@ -18,6 +18,13 @@ describe("readTopicInput", () => {
     expect(readTopicInput(notes)).toEqual({ title: "", summary: notes });
   });
 
+  it("si los apuntes empiezan con una frase o una lista, no la usa de nombre", () => {
+    const sentence = "La mitosis divide una célula en dos células iguales.\n\nFases: profase y metafase.";
+    expect(readTopicInput(sentence)).toEqual({ title: "", summary: sentence });
+    const list = "- Profase\n- Metafase";
+    expect(readTopicInput(list)).toEqual({ title: "", summary: list });
+  });
+
   it("vacío no es un tema", () => {
     expect(readTopicInput("  \n ")).toEqual({ title: "", summary: null });
   });

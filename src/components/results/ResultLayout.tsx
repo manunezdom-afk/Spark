@@ -12,7 +12,7 @@ import { RichText } from "@/components/ui/rich-text";
 import { ERROR_TYPE_LABELS } from "@/modules/spark/engines/error-types";
 import type { DetectedError, SparkLearningSession } from "@/modules/spark/types";
 
-import { ResultHero } from "./ResultHero";
+import { ResultHero, type ResultChip } from "./ResultHero";
 import { MasteryChanges } from "./MasteryChanges";
 
 /**
@@ -31,7 +31,7 @@ export function ResultLayout({
   result: SessionResult;
   score: number;
   /** Datos propios de cada pantalla, antes del tiempo y la racha. */
-  chips?: ReactNode[];
+  chips?: ResultChip[];
   /** Acción para volver a intentarlo. */
   repeat: ReactNode;
   /** Va al final, a todo el ancho (la revisión de una prueba). */
@@ -58,16 +58,16 @@ export function ResultLayout({
         subject={topics.map((t) => t.title).join(" · ") || "Tema borrado"}
         chips={[
           ...chips,
-          <>
-            <Clock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
-            {minutes} min
-          </>,
+          {
+            icon: <Clock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />,
+            text: `${minutes} min`,
+          },
           ...(streak > 0
             ? [
-                <>
-                  <Flame className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
-                  {streak} {streak === 1 ? "día" : "días"} de racha
-                </>,
+                {
+                  icon: <Flame className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />,
+                  text: `${streak} ${streak === 1 ? "día" : "días"} de racha`,
+                },
               ]
             : []),
         ]}
@@ -107,7 +107,7 @@ export function ResultLayout({
             <h2 className="mb-3 text-[17px] font-semibold tracking-tight text-ink">Qué sigue</h2>
             <div className="flex flex-col gap-3">
               {next.map((step, i) => (
-                <StepRow key={`${step.engine}-${step.title}`} step={step} emphasis={i === 0} />
+                <StepRow key={`${step.engine}-${step.title}`} step={step} emphasis={i === 0} narrow />
               ))}
               {repeat}
             </div>

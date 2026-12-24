@@ -37,7 +37,7 @@ export const DialogContent = forwardRef<
       ref={ref}
       className={cn(
         "fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-5",
-        "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain",
+        "max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain outline-none",
         "rounded-[24px] bg-card text-card-foreground p-5 sm:p-7",
         "border border-black/[0.06]",
         "shadow-[0_0_0_1px_rgba(255,255,255,0.5)_inset,0_30px_80px_rgba(0,0,0,0.18)]",
@@ -50,7 +50,7 @@ export const DialogContent = forwardRef<
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-5 top-5 grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:text-foreground hover:bg-black/[0.05] transition-colors focus:outline-none">
+      <DialogPrimitive.Close className="absolute right-5 top-5 grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:text-foreground hover:bg-black/[0.05] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/30">
         <X className="h-4 w-4" strokeWidth={1.5} />
         <span className="sr-only">Cerrar</span>
       </DialogPrimitive.Close>

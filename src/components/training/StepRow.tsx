@@ -8,13 +8,23 @@ import { stepLook, stepMeta } from "./step-look";
 import { StepAction } from "./StepAction";
 
 /** Un paso del plan en una fila: toda la fila es el botón. */
-export function StepRow({ step, emphasis = false }: { step: StudyStep; emphasis?: boolean }) {
+export function StepRow({
+  step,
+  emphasis = false,
+  narrow = false,
+}: {
+  step: StudyStep;
+  emphasis?: boolean;
+  /** Va en una columna lateral: en pantallas grandes el texto necesita el ancho. */
+  narrow?: boolean;
+}) {
   const { Icon, accent, ink, label } = stepLook(step);
   return (
     <StepAction
       step={step}
       className={cn(
         "group flex w-full items-center gap-4 rounded-3xl border p-4 text-left shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift disabled:opacity-60 md:p-5",
+        narrow && "lg:items-start lg:gap-3.5 lg:p-4",
         emphasis
           ? "border-2 border-spark/60 bg-white hover:border-spark"
           : "border-black/[0.06] bg-white/80 hover:border-black/[0.10] hover:bg-white",
@@ -27,7 +37,10 @@ export function StepRow({ step, emphasis = false }: { step: StudyStep; emphasis?
       }
     >
       <span
-        className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl"
+        className={cn(
+          "inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl",
+          narrow && "lg:h-11 lg:w-11",
+        )}
         style={{ background: hexToRgba(accent, 0.12), color: ink }}
       >
         <Icon className="h-5 w-5" strokeWidth={1.5} />
@@ -44,7 +57,10 @@ export function StepRow({ step, emphasis = false }: { step: StudyStep; emphasis?
         </span>
       </span>
       <ArrowRight
-        className="h-5 w-5 shrink-0 text-ink-tertiary transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
+        className={cn(
+          "h-5 w-5 shrink-0 text-ink-tertiary transition-transform group-hover:translate-x-0.5 group-hover:text-ink",
+          narrow && "lg:hidden",
+        )}
         strokeWidth={1.5}
         aria-hidden
       />

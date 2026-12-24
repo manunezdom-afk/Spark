@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 
 import { isAnonymousUser, useSparkAuth } from "@/lib/auth/session";
@@ -22,6 +22,7 @@ import {
 export function SignOutButton({ className, children }: { className?: string; children: ReactNode }) {
   const { user, signOut } = useSparkAuth();
   const [open, setOpen] = useState(false);
+  const keep = useRef<HTMLAnchorElement>(null);
 
   return (
     <>
@@ -33,7 +34,14 @@ export function SignOutButton({ className, children }: { className?: string; chi
         {children}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent
+          className="max-w-sm"
+          onOpenAutoFocus={(e) => {
+            // Enter no debe borrar nada: el foco empieza en la opción segura.
+            e.preventDefault();
+            keep.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Vas a perder tu progreso</DialogTitle>
             <DialogDescription>
@@ -46,7 +54,9 @@ export function SignOutButton({ className, children }: { className?: string; chi
               Salir igual
             </Button>
             <Button asChild variant="spark">
-              <Link href="/login">Guardar mi progreso</Link>
+              <Link ref={keep} href="/login">
+                Guardar mi progreso
+              </Link>
             </Button>
           </DialogFooter>
         </DialogContent>

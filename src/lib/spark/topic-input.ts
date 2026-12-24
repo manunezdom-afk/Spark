@@ -8,15 +8,26 @@ export interface TopicInput {
   summary: string | null;
 }
 
+/** Con texto debajo, una primera línea más larga ya es una frase. */
+const HEADING_MAX = 60;
+
+/** ¿La primera línea de unos apuntes es su título, y no una frase o una lista? */
+function isHeading(line: string): boolean {
+  if (line.startsWith("#")) return true;
+  return line.length <= HEADING_MAX && !/[.,;]$/.test(line) && !/^([-*•·]|\d+[.)])\s/.test(line);
+}
+
 /**
  * Lee lo que alguien escribe o pega para estudiar. Una línea corta es el
- * nombre del tema; con más texto, la primera línea corta es el título y todo
- * lo pegado queda como apuntes.
+ * nombre del tema; con más texto, todo queda como apuntes y la primera línea
+ * les da nombre solo si es un título.
  */
 export function readTopicInput(raw: string): TopicInput {
   const text = raw.trim();
   const [first = "", ...rest] = text.split("\n");
-  const heading = first.replace(/^#+\s*/, "").replace(/[.:]\s*$/, "").trim();
-  if (heading.length > TITLE_MAX) return { title: "", summary: text };
-  return { title: heading, summary: rest.join("").trim() ? text : null };
+  const line = first.trim();
+  const title = line.replace(/^#+\s*/, "").replace(/[.:]\s*$/, "").trim();
+  const hasNotes = Boolean(rest.join("").trim());
+  if (title.length > TITLE_MAX || (hasNotes && !isHeading(line))) return { title: "", summary: text };
+  return { title, summary: hasNotes ? text : null };
 }

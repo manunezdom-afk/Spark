@@ -29,16 +29,14 @@ export function MasteryLadder({ options }: { options: TopicOption[] }) {
                     href={`/topics/${option.topic.id}`}
                     className="block rounded-2xl border border-black/[0.06] bg-white p-3.5 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lift"
                   >
-                    <span className="flex items-start justify-between gap-2">
-                      <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-ink">
-                        {option.topic.title}
-                      </span>
-                      {option.level.sessions > 0 && (
-                        <span className="text-[15px] font-semibold text-spark-deep">{option.level.score}</span>
-                      )}
+                    <span className="line-clamp-3 hyphens-auto break-words text-[15px] font-semibold leading-snug text-ink">
+                      {option.topic.title}
                     </span>
-                    {option.level.sessions > 0 && topicNeed(option) && (
-                      <span className="mt-1 block text-[13px] text-ink-secondary">{topicNeed(option)}</span>
+                    {option.level.sessions > 0 && (
+                      <span className="mt-1 block text-[13px] leading-snug text-ink-secondary">
+                        <span className="text-[15px] font-semibold text-spark-deep">{option.level.score}</span>
+                        {topicNeed(option) && ` · ${topicNeed(option)}`}
+                      </span>
                     )}
                   </Link>
                 </li>

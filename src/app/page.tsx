@@ -35,7 +35,7 @@ export default function LandingPage() {
       <main className="mx-auto flex max-w-6xl flex-col gap-24 px-5 pb-20 pt-8 md:gap-32 md:px-8 md:pt-14">
         <section className="grid items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
           <div>
-            <h1 className="text-[52px] font-semibold leading-[0.98] tracking-[-0.045em] text-ink sm:text-[72px] lg:text-[84px]">
+            <h1 className="text-[48px] font-semibold leading-[0.98] tracking-[-0.045em] text-ink min-[400px]:text-[54px] sm:text-[80px] lg:text-[64px] xl:text-[80px]">
               No memorices.
               <br />
               <span className="text-brand-gradient">Entrena.</span>

@@ -44,10 +44,10 @@ export default async function TestResultsPage({ params }: RouteParams) {
       chips={
         answers.length
           ? [
-              <>
-                <Target className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
-                {correct} de {answers.length} correctas
-              </>,
+              {
+                icon: <Target className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />,
+                text: `${correct} de ${answers.length} correctas`,
+              },
             ]
           : []
       }

@@ -83,7 +83,7 @@ export function NovaAskDialog({
   const [thread, setThread] = useState<Exchange[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const latest = useRef<HTMLDivElement>(null);
 
   // En otra pantalla se habla de otra cosa.
   useEffect(() => {
@@ -91,8 +91,9 @@ export function NovaAskDialog({
     setError(null);
   }, [pathname]);
 
+  // Cada pregunta sube arriba, para leer su respuesta desde el comienzo.
   useEffect(() => {
-    if (thread.length || asking) end.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    latest.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   }, [thread.length, asking]);
 
   const run = async (question: string, ask: Ask) => {
@@ -133,8 +134,10 @@ export function NovaAskDialog({
     return { answer, next: train };
   };
 
-  const empty = !thread.length && !asking;
   const last = thread.at(-1);
+  const shortcuts = (topicId ? TOPIC_SHORTCUTS : GENERAL_SHORTCUTS).filter(
+    (shortcut) => !thread.some(({ question }) => question === shortcut.label),
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -153,9 +156,9 @@ export function NovaAskDialog({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5">
-          {empty && (
+          {!last && !asking && (
             <ul className="flex flex-col gap-2">
-              {(topicId ? TOPIC_SHORTCUTS : GENERAL_SHORTCUTS).map((shortcut) => (
+              {shortcuts.map((shortcut) => (
                 <li key={shortcut.label}>
                   <button
                     type="button"
@@ -172,7 +175,11 @@ export function NovaAskDialog({
 
           <div className="flex flex-col gap-7">
             {thread.map(({ question, answer }, i) => (
-              <div key={i} className="flex flex-col gap-3">
+              <div
+                key={i}
+                ref={!asking && i === thread.length - 1 ? latest : undefined}
+                className="flex scroll-mt-5 flex-col gap-3"
+              >
                 <p className="ml-auto max-w-[85%] text-right text-[14px] font-medium text-ink-secondary">
                   {question}
                 </p>
@@ -180,7 +187,7 @@ export function NovaAskDialog({
               </div>
             ))}
             {asking && (
-              <div className="flex flex-col gap-3">
+              <div ref={latest} className="flex scroll-mt-5 flex-col gap-3">
                 <p className="ml-auto max-w-[85%] text-right text-[14px] font-medium text-ink-secondary">
                   {asking}
                 </p>
@@ -191,22 +198,36 @@ export function NovaAskDialog({
               </div>
             )}
           </div>
-          {last?.next && !asking && (
-            <Link
-              href={last.next.href}
-              onClick={() => onOpenChange(false)}
-              className="mt-5 inline-flex h-10 items-center gap-2 rounded-full border border-nova/30 bg-white px-4 text-[14px] font-semibold text-ink transition-colors hover:border-nova/60"
-            >
-              {last.next.label}
-              <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
-            </Link>
+          {last && !asking && (
+            <div className="mt-5 flex flex-wrap gap-2">
+              {last.next && (
+                <Link
+                  href={last.next.href}
+                  onClick={() => onOpenChange(false)}
+                  className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-[14px] font-semibold text-white transition-colors hover:bg-ink/85"
+                >
+                  {last.next.label}
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.5} />
+                </Link>
+              )}
+              {shortcuts.map((shortcut) => (
+                <button
+                  key={shortcut.label}
+                  type="button"
+                  onClick={() => void run(shortcut.label, shortcut.ask)}
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-nova/25 bg-white px-4 text-[14px] font-medium text-ink transition-colors hover:border-nova/50 hover:bg-nova-soft"
+                >
+                  <shortcut.Icon className="h-4 w-4 text-nova" strokeWidth={1.5} aria-hidden />
+                  {shortcut.label}
+                </button>
+              ))}
+            </div>
           )}
           {error && (
             <p role="alert" className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-[14px] text-rose-800">
               {error}
             </p>
           )}
-          <div ref={end} />
         </div>
 
         <form

@@ -30,12 +30,13 @@ export function KairosBridgeProvider() {
     }
 
     async function setup() {
-      await sync();
-
+      // Un invitado no tiene Kairos: no hay nada que traer ni que escuchar.
       const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) return;
+        data: { session },
+      } = await supabase.auth.getSession();
+      const user = session?.user;
+      if (!user || user.is_anonymous) return;
+      await sync();
 
       // Kairos guarda cada pocos segundos mientras se escribe: se espera a que pare.
       channel = supabase

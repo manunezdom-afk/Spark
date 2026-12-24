@@ -8,6 +8,7 @@ import { TestTaker } from "@/components/tests/TestTaker";
 import type { TestQuestionsPayload } from "@/modules/spark/types";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Prueba" };
 
 type RouteParams = { params: Promise<{ sessionId: string }> };
 

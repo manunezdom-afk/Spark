@@ -170,7 +170,7 @@ export function LoginForm({
                 setCode(digits);
                 if (digits.length === CODE_LENGTH) void verify(digits);
               }}
-              className="h-16 rounded-2xl text-center text-[28px] font-semibold tracking-[0.35em]"
+              className="h-16 rounded-2xl text-center text-[28px] font-semibold tracking-[0.35em] placeholder:text-black/[0.14]"
             />
             <Button type="submit" variant="spark" size="lg" disabled={busy !== null || code.length !== CODE_LENGTH}>
               {busy === "verify" ? "Verificando…" : "Entrar"}

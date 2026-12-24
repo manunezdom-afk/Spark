@@ -32,8 +32,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="es" className={`${sans.variable} h-full`}>
-      <body className="bg-spark-radial min-h-full antialiased">
+    <html lang="es" className={sans.variable}>
+      <body className="bg-spark-radial min-h-dvh">
         {children}
         <ServiceWorkerUpdater />
         <Toaster
