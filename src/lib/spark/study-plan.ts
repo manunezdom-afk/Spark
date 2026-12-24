@@ -1,11 +1,13 @@
 // Decide qué conviene entrenar ahora y con qué método. Lógica pura: la usan
 // Hoy, la pantalla de resultado y la ficha de cada tema.
 
+import { examTopics } from "@/lib/spark/exams";
 import type { Deadline } from "@/lib/spark/user-context";
 import { formatDaysAhead } from "@/lib/time/relative";
 
 import {
   ENGINE_LABELS,
+  ENGINE_TOPIC_LIMITS,
   METHOD_MINUTES,
   type MethodEngine,
 } from "@/modules/spark/engines/catalog";
@@ -129,7 +131,7 @@ export function buildStudyPlan(snapshot: StudySnapshot, now: Date = new Date()):
   const steps: StudyStep[] = [];
   const age = (iso: string | null) => (iso ? now.getTime() - Date.parse(iso) : Infinity);
   const justTested = completed.some((s) => isTest(s.engine) && age(s.ended_at) < TEST_REST);
-  if (deadline && deadline.days <= 7 && !justTested) steps.push(examStep(deadline));
+  if (deadline && deadline.days <= 7 && !justTested) steps.push(examStep(deadline, topics));
 
   const open = activeSessions.find((s) => age(s.started_at) < RESUME_WINDOW);
   if (open) steps.push(resumeStep(open, topics));
@@ -143,13 +145,14 @@ export function buildStudyPlan(snapshot: StudySnapshot, now: Date = new Date()):
   return steps.slice(0, MAX_STEPS);
 }
 
-function examStep({ days, name }: Deadline): StudyStep {
+function examStep({ days, name }: Deadline, topics: SparkTopic[]): StudyStep {
+  const covered = examTopics(name, topics).slice(0, ENGINE_TOPIC_LIMITS.test_alternativas.max);
   return {
     kind: "link",
     title: `${name ?? "Tu prueba"} es ${formatDaysAhead(days)}`,
     reason: "Haz un simulacro ahora: verás qué te falta con tiempo para arreglarlo.",
     cta: "Hacer un simulacro",
-    href: "/tests/new",
+    href: `/tests/new${covered.length ? `?topic=${covered.map((t) => t.id).join(",")}` : ""}`,
     minutes: 10,
     engine: "test_alternativas",
   };

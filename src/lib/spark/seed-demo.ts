@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { rows } from "@/lib/supabase/read";
+
 import { deleteTopics } from "./queries";
 
 /**
@@ -33,19 +35,20 @@ Ayuda achicar el primer paso hasta que no dé miedo, decidir de antemano cuándo
   },
 ];
 
+async function demoTopicIds(db: SupabaseClient, userId: string): Promise<string[]> {
+  const topics = rows<{ id: string }>(
+    await db.from("spark_topics").select("id").eq("user_id", userId).eq("is_demo", true),
+  );
+  return topics.map((t) => t.id);
+}
+
 /** Crea los ejemplos que falten y devuelve los ids de todos. */
 export async function seedDemoData(
   db: SupabaseClient,
   userId: string,
 ): Promise<{ topicIds: string[] }> {
-  const { data: existing } = await db
-    .from("spark_topics")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("is_demo", true);
-  if (existing && existing.length >= DEMO_TOPICS.length) {
-    return { topicIds: existing.map((t) => t.id) };
-  }
+  const existing = await demoTopicIds(db, userId);
+  if (existing.length >= DEMO_TOPICS.length) return { topicIds: existing };
 
   const { data, error } = await db
     .from("spark_topics")
@@ -68,18 +71,12 @@ export async function clearDemoData(
   // arrastra sus turnos.
   await db.from("spark_learning_sessions").delete().eq("user_id", userId).eq("is_demo", true);
 
-  const { data: demo } = await db
-    .from("spark_topics")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("is_demo", true);
-  let ids = (demo ?? []).map((t) => t.id as string);
+  let ids = await demoTopicIds(db, userId);
   if (ids.length && keepTrained) {
-    const { data: sessions } = await db
-      .from("spark_learning_sessions")
-      .select("topic_ids")
-      .eq("user_id", userId);
-    const trained = new Set((sessions ?? []).flatMap((s) => s.topic_ids as string[]));
+    const sessions = rows<{ topic_ids: string[] }>(
+      await db.from("spark_learning_sessions").select("topic_ids").eq("user_id", userId),
+    );
+    const trained = new Set(sessions.flatMap((s) => s.topic_ids));
     ids = ids.filter((id) => !trained.has(id));
   }
   await deleteTopics(db, userId, ids.map((id) => ({ id, kairos_subject_id: null })));

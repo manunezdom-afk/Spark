@@ -1,6 +1,8 @@
 // Cazar errores: ubicar los errores plantados en el texto, armar la revisión
 // del usuario y compararla. Todo puro, para poder probarlo.
 
+import { plainText } from "@/lib/utils/text";
+
 import type { DebuggerError } from "./types";
 
 /**
@@ -24,19 +26,11 @@ export function splitSentences(text: string): string[] {
   return sentences;
 }
 
-const normalize = (text: string): string =>
-  text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-
 /** Palabras compartidas entre la cita del error y la oración: de 0 a 1. */
 function overlap(hint: string, sentence: string): number {
-  const words = normalize(hint).split(" ").filter((w) => w.length > 3);
+  const words = plainText(hint).split(" ").filter((w) => w.length > 3);
   if (!words.length) return 0;
-  const target = new Set(normalize(sentence).split(" "));
+  const target = new Set(plainText(sentence).split(" "));
   return words.filter((w) => target.has(w)).length / words.length;
 }
 
@@ -57,9 +51,9 @@ export function locateErrors(
   // Primero todas las citas literales: una aproximación nunca debe quitarle
   // el lugar a un error que sí se puede ubicar con certeza.
   errors.forEach((error, e) => {
-    const quote = normalize(error.position_hint ?? "");
+    const quote = plainText(error.position_hint ?? "");
     if (quote.length < 8) return;
-    const index = sentences.findIndex((s, i) => free(i) && normalize(s).includes(quote));
+    const index = sentences.findIndex((s, i) => free(i) && plainText(s).includes(quote));
     if (index >= 0) locations[e] = index;
   });
 
@@ -116,8 +110,8 @@ export function parseHuntReport(report: string, sentences: string[]): HuntMark[]
     // Formato de las sesiones anteriores: la oración venía citada y cortada.
     const legacy = line.match(/^• Marqué: "(.*?)…?"(?: — (.*))?$/);
     if (legacy) {
-      const start = normalize(legacy[1]);
-      const sentence = sentences.findIndex((s) => start && normalize(s).startsWith(start));
+      const start = plainText(legacy[1]);
+      const sentence = sentences.findIndex((s) => start && plainText(s).startsWith(start));
       if (sentence >= 0) marks.push({ sentence, reason: legacy[2] ?? "" });
     }
   }

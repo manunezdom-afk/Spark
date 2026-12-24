@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { rows } from "@/lib/supabase/read";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getKairosSnapshot } from "@/lib/spark/kairos-bridge";
 import { planKairosSync, type LinkedTopic } from "@/lib/spark/kairos-sync";
@@ -19,13 +20,14 @@ export async function POST() {
   const snapshot = await getKairosSnapshot(db, user.id);
   if (!snapshot) return NextResponse.json(nothing);
 
-  const { data } = await db
-    .from("spark_topics")
-    .select("id, kairos_subject_id, source_note_ids, is_archived")
-    .eq("user_id", user.id)
-    .not("kairos_subject_id", "is", null)
-    .order("created_at", { ascending: true });
-  const linked = (data ?? []) as LinkedTopic[];
+  const linked = rows<LinkedTopic>(
+    await db
+      .from("spark_topics")
+      .select("id, kairos_subject_id, source_note_ids, is_archived")
+      .eq("user_id", user.id)
+      .not("kairos_subject_id", "is", null)
+      .order("created_at", { ascending: true }),
+  );
   const sessions = linked.length ? await getSessions(db, user.id) : [];
   const plan = planKairosSync(snapshot, linked, new Set(sessions.flatMap((s) => s.topic_ids)));
   if (!plan) return NextResponse.json(nothing);

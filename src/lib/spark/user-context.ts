@@ -25,7 +25,7 @@ export function emptyUserContext(userId: string): SparkUserContext {
 export interface Deadline {
   /** Días de calendario que faltan: 0 es hoy. */
   days: number;
-  /** Null si viene del calendario de Focus: de ahí solo se lee la fecha. */
+  /** Null si la persona anotó la fecha sin ponerle nombre. */
   name: string | null;
 }
 

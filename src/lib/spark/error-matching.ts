@@ -1,6 +1,8 @@
 // Decide si un error recién detectado es el mismo que uno ya guardado. La IA
 // nunca redacta dos veces igual, así que se comparan las palabras con peso.
 
+import { plainText } from "@/lib/utils/text";
+
 const STOPWORDS = new Set(
   "a al algo como con cuando cual de del desde donde el ella ellos en entre es esa ese eso esta este esto ha hay la las le lo los mas no o para pero por porque que se sin sobre son su sus un una uno y ya".split(" "),
 );
@@ -8,11 +10,8 @@ const STOPWORDS = new Set(
 const hasDigit = (word: string) => /\d/.test(word);
 
 function keywords(text: string): Set<string> {
-  const words = text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .split(/[^a-z0-9]+/)
+  const words = plainText(text)
+    .split(" ")
     .filter((w) => (w.length > 2 || hasDigit(w)) && !STOPWORDS.has(w))
     // Sin la terminación, «confunde» y «confundir» cuentan como la misma.
     .map((w) => (w.length > 6 ? w.slice(0, 6) : w));

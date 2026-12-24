@@ -66,6 +66,13 @@ describe("buildStudyPlan", () => {
     expect(steps.map((s) => s.title)).toEqual(["Tu prueba es mañana", "Tema a", "Repasa 6 tarjetas"]);
   });
 
+  it("el simulacro parte con los temas de esa prueba", () => {
+    const topics = [topic("a", { title: "La Guerra del Pacífico", category: "Historia" }), topic("b")];
+    const href = (name: string) => plan({ topics, deadline: { days: 3, name } })[0];
+    expect(href("Examen de Historia")).toMatchObject({ href: "/tests/new?topic=a" });
+    expect(href("Examen de Química")).toMatchObject({ href: "/tests/new" });
+  });
+
   it("una prueba lejana no desplaza el resto", () => {
     expect(plan({ topics: [topic("a")], deadline: { days: 20, name: "Cálculo" } })[0].title).toBe("Tema a");
   });

@@ -1,4 +1,5 @@
 import { clearDemoData } from "@/lib/spark/seed-demo";
+import { row } from "@/lib/supabase/read";
 import { getSupabaseServiceClient } from "@/lib/supabase/server";
 
 /** Tablas de Spark con dueño. Los turnos de cada sesión la siguen solos. */
@@ -40,11 +41,9 @@ export async function claimGuestProgress(guestToken: string, userId: string): Pr
   }
 
   // El perfil es uno por persona: si la cuenta ya tiene el suyo, manda ese.
-  const { data: own } = await admin
-    .from("spark_user_context")
-    .select("id")
-    .eq("user_id", userId)
-    .maybeSingle();
+  const own = row(
+    await admin.from("spark_user_context").select("id").eq("user_id", userId).maybeSingle(),
+  );
   if (!own) {
     const { error } = await admin
       .from("spark_user_context")

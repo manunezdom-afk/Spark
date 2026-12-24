@@ -11,7 +11,7 @@ Spark es la app de aprendizaje activo del ecosistema FOCUS OS. Vive junto a Focu
 
 ## Boundaries con Focus y Kairos
 
-- Focus dueño del calendario (`focus_calendar_events`). Spark sólo lee `is_critical=true` para `getDaysToNearestDeadline()` (señal de urgencia).
+- Focus dueño del calendario (`focus_events`). Spark **sólo lee** `title` y `start_time` para saber cuándo es la próxima prueba (`getNextDeadline()`). Focus no marca cuáles son pruebas: se reconocen por el título en `lib/spark/exams.ts`.
 - Kairos dueño de las notas. Spark **no escribe** ahí. Spark lee `kairos_snapshots.data` (pull-only) para inyectar contexto de notas en prompts cuando una topic tiene `source_note_ids`.
 - **Contrato del snapshot de Kairos:** Kairos sube el envelope crudo de zustand-persist `{ state: { subjects, sessions, blocks, extractions, ... }, version }`. `getKairosSnapshot()` en `lib/spark/kairos-bridge.ts` desempaca `.state` antes de devolverlo. Si tocas el bridge, respetá ese envelope o todo se rompe sin error visible (la query devuelve null y los prompts pierden el contexto).
 - Mismo `auth.users` y `auth.uid()` para los tres. Las RLS policies de Spark filtran por `user_id = auth.uid()`.

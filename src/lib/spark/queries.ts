@@ -12,9 +12,10 @@ import type {
 } from '@/modules/spark/types';
 
 import type { ErrorMatcher } from '@/lib/spark/error-matching';
+import { nextFocusExam, type FocusEvent } from '@/lib/spark/exams';
 import { aiUsage, type AiUsage } from '@/lib/spark/limits';
 import { nearestDeadline, nextOwnDeadline, type Deadline } from '@/lib/spark/user-context';
-import { daysUntil } from '@/lib/time/days';
+import { assertRead, row, rows } from '@/lib/supabase/read';
 
 type Client = Awaited<ReturnType<typeof import('@/lib/supabase/server').getSupabaseServerClient>>;
 
@@ -24,12 +25,13 @@ export async function getUserContext(
   db: Client,
   userId: string
 ): Promise<SparkUserContext | null> {
-  const { data } = await db
-    .from('spark_user_context')
-    .select('*')
-    .eq('user_id', userId)
-    .maybeSingle();
-  return data as SparkUserContext | null;
+  return row<SparkUserContext>(
+    await db
+      .from('spark_user_context')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle()
+  );
 }
 
 export async function upsertUserContext(
@@ -52,13 +54,14 @@ export async function getTopics(
   db: Client,
   userId: string
 ): Promise<SparkTopic[]> {
-  const { data } = await db
-    .from('spark_topics')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('is_archived', false)
-    .order('updated_at', { ascending: false });
-  return (data ?? []) as SparkTopic[];
+  return rows<SparkTopic>(
+    await db
+      .from('spark_topics')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('is_archived', false)
+      .order('updated_at', { ascending: false })
+  );
 }
 
 export async function getTopicsByIds(
@@ -66,23 +69,25 @@ export async function getTopicsByIds(
   topicIds: string[]
 ): Promise<SparkTopic[]> {
   if (!topicIds.length) return [];
-  const { data } = await db
-    .from('spark_topics')
-    .select('*')
-    .in('id', topicIds);
-  return (data ?? []) as SparkTopic[];
+  return rows<SparkTopic>(
+    await db
+      .from('spark_topics')
+      .select('*')
+      .in('id', topicIds)
+  );
 }
 
 export async function getTopic(
   db: Client,
   topicId: string
 ): Promise<SparkTopic | null> {
-  const { data } = await db
-    .from('spark_topics')
-    .select('*')
-    .eq('id', topicId)
-    .single();
-  return data as SparkTopic | null;
+  return row<SparkTopic>(
+    await db
+      .from('spark_topics')
+      .select('*')
+      .eq('id', topicId)
+      .maybeSingle()
+  );
 }
 
 export async function createTopic(
@@ -187,14 +192,16 @@ export async function getTopicBySubject(
   userId: string,
   subjectId: string
 ): Promise<SparkTopic | null> {
-  const { data } = await db
-    .from('spark_topics')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('kairos_subject_id', subjectId)
-    .order('created_at', { ascending: true })
-    .limit(1);
-  return ((data ?? [])[0] as SparkTopic | undefined) ?? null;
+  const [topic] = rows<SparkTopic>(
+    await db
+      .from('spark_topics')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('kairos_subject_id', subjectId)
+      .order('created_at', { ascending: true })
+      .limit(1)
+  );
+  return topic ?? null;
 }
 
 // ── Mastery States ───────────────────────────────────────────
@@ -205,12 +212,13 @@ export async function getMasteryStates(
   topicIds: string[]
 ): Promise<SparkMasteryState[]> {
   if (!topicIds.length) return [];
-  const { data } = await db
-    .from('spark_mastery_states')
-    .select('*')
-    .eq('user_id', userId)
-    .in('topic_id', topicIds);
-  return (data ?? []) as SparkMasteryState[];
+  return rows<SparkMasteryState>(
+    await db
+      .from('spark_mastery_states')
+      .select('*')
+      .eq('user_id', userId)
+      .in('topic_id', topicIds)
+  );
 }
 
 export async function upsertMasteryState(
@@ -279,12 +287,13 @@ export async function getSession(
   db: Client,
   sessionId: string
 ): Promise<SparkLearningSession | null> {
-  const { data } = await db
-    .from('spark_learning_sessions')
-    .select('*')
-    .eq('id', sessionId)
-    .single();
-  return data as SparkLearningSession | null;
+  return row<SparkLearningSession>(
+    await db
+      .from('spark_learning_sessions')
+      .select('*')
+      .eq('id', sessionId)
+      .maybeSingle()
+  );
 }
 
 export async function getSessions(
@@ -298,8 +307,7 @@ export async function getSessions(
     .eq('user_id', userId)
     .order('started_at', { ascending: false });
   if (status) query = query.eq('status', status);
-  const { data } = await query;
-  return (data ?? []) as SparkLearningSession[];
+  return rows<SparkLearningSession>(await query);
 }
 
 /** Cierra una sesión abierta. Devuelve false si ya estaba cerrada. */
@@ -361,12 +369,13 @@ export async function getSessionTurns(
   db: Client,
   sessionId: string
 ): Promise<SparkSessionTurn[]> {
-  const { data } = await db
-    .from('spark_session_turns')
-    .select('*')
-    .eq('session_id', sessionId)
-    .order('turn_index', { ascending: true });
-  return (data ?? []) as SparkSessionTurn[];
+  return rows<SparkSessionTurn>(
+    await db
+      .from('spark_session_turns')
+      .select('*')
+      .eq('session_id', sessionId)
+      .order('turn_index', { ascending: true })
+  );
 }
 
 export async function appendTurn(
@@ -391,15 +400,16 @@ export async function getNextTurnIndex(
   db: Client,
   sessionId: string,
 ): Promise<number> {
-  const { data } = await db
-    .from('spark_session_turns')
-    .select('turn_index')
-    .eq('session_id', sessionId)
-    .order('turn_index', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const max = (data as { turn_index: number } | null)?.turn_index ?? -1;
-  return max + 1;
+  const last = row<{ turn_index: number }>(
+    await db
+      .from('spark_session_turns')
+      .select('turn_index')
+      .eq('session_id', sessionId)
+      .order('turn_index', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+  );
+  return (last?.turn_index ?? -1) + 1;
 }
 
 // ── Error Patterns ───────────────────────────────────────────
@@ -419,8 +429,7 @@ export async function getErrorPatterns(
     .order('frequency', { ascending: false })
     .limit(limit);
   if (topicIds?.length) query = query.in('topic_id', topicIds);
-  const { data } = await query;
-  return (data ?? []) as SparkErrorPattern[];
+  return rows<SparkErrorPattern>(await query);
 }
 
 /**
@@ -440,11 +449,9 @@ export async function recordErrorPatterns(
   findKnown: ErrorMatcher
 ): Promise<void> {
   if (!errors.length) return;
-  const { data } = await db
-    .from('spark_error_patterns')
-    .select('*')
-    .eq('user_id', userId);
-  const known = (data ?? []) as SparkErrorPattern[];
+  const known = rows<SparkErrorPattern>(
+    await db.from('spark_error_patterns').select('*').eq('user_id', userId)
+  );
   const now = new Date().toISOString();
 
   for (const item of errors) {
@@ -490,22 +497,26 @@ export async function getResolvedErrorPatterns(
   userId: string,
   limit = 6
 ): Promise<SparkErrorPattern[]> {
-  const { data } = await db
-    .from('spark_error_patterns')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('is_resolved', true)
-    .order('updated_at', { ascending: false })
-    .limit(limit);
-  return (data ?? []) as SparkErrorPattern[];
+  return rows<SparkErrorPattern>(
+    await db
+      .from('spark_error_patterns')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('is_resolved', true)
+      .order('updated_at', { ascending: false })
+      .limit(limit)
+  );
 }
 
-// ── Calendar (cross-schema read from Focus) ──────────────────
+// ── Fechas (propias y del calendario de Focus) ───────────────
 
-/** Días de calendario hasta la próxima fecha crítica: 0 es hoy, null es ninguna. */
+/** Hasta dónde se mira el calendario de Focus. */
+const EXAM_HORIZON_DAYS = 90;
+
 /**
- * La próxima fecha importante: la que anotó la persona en Spark o el evento
- * crítico de su calendario de Focus, la que llegue antes.
+ * La próxima prueba o entrega: la que anotó la persona en Spark o la de su
+ * calendario de Focus, la que llegue antes. Focus es otra app: si no responde,
+ * Spark sigue con lo suyo.
  */
 export async function getNextDeadline(
   db: Client,
@@ -513,21 +524,21 @@ export async function getNextDeadline(
   timeZone?: string
 ): Promise<Deadline | null> {
   const now = new Date();
-  const [{ data }, profile] = await Promise.all([
+  const horizon = new Date(now.getTime() + EXAM_HORIZON_DAYS * 86_400_000);
+  const [{ data: events }, profile] = await Promise.all([
     db
-      .from('focus_calendar_events')
-      .select('start_at')
+      .from('focus_events')
+      .select('title, start_time')
       .eq('user_id', userId)
-      .eq('is_critical', true)
-      .gte('start_at', now.toISOString())
-      .order('start_at', { ascending: true })
-      .limit(1),
+      .is('deleted_at', null)
+      .gte('start_time', now.toISOString())
+      .lte('start_time', horizon.toISOString())
+      .order('start_time', { ascending: true }),
     getUserContext(db, userId),
   ]);
-  const event = data?.[0] as { start_at: string } | undefined;
   return nearestDeadline(
     nextOwnDeadline(profile?.active_projects ?? [], now, timeZone),
-    event ? { days: daysUntil(new Date(event.start_at), now, timeZone), name: null } : null,
+    nextFocusExam((events ?? []) as FocusEvent[], now, timeZone),
   );
 }
 
@@ -555,32 +566,34 @@ export async function getDueFlashcards(
     .lte('next_review_at', new Date().toISOString())
     .order('next_review_at', { ascending: true });
   if (topicId) query = query.eq('topic_id', topicId);
-  const { data } = await query;
-  return (data ?? []) as import('@/modules/spark/types').SparkFlashcard[];
+  return rows<import('@/modules/spark/types').SparkFlashcard>(await query);
 }
 
 /** Cuándo vuelve la próxima tarjeta; null si no hay ninguna. */
 export async function getNextFlashcardDate(db: Client, userId: string): Promise<string | null> {
-  const { data } = await db
-    .from('spark_flashcards')
-    .select('next_review_at')
-    .eq('user_id', userId)
-    .eq('is_archived', false)
-    .order('next_review_at', { ascending: true })
-    .limit(1);
-  return (data?.[0] as { next_review_at: string } | undefined)?.next_review_at ?? null;
+  const [next] = rows<{ next_review_at: string }>(
+    await db
+      .from('spark_flashcards')
+      .select('next_review_at')
+      .eq('user_id', userId)
+      .eq('is_archived', false)
+      .order('next_review_at', { ascending: true })
+      .limit(1)
+  );
+  return next?.next_review_at ?? null;
 }
 
 export async function getFlashcard(
   db: Client,
   cardId: string
 ): Promise<import('@/modules/spark/types').SparkFlashcard | null> {
-  const { data } = await db
-    .from('spark_flashcards')
-    .select('*')
-    .eq('id', cardId)
-    .single();
-  return data as import('@/modules/spark/types').SparkFlashcard | null;
+  return row<import('@/modules/spark/types').SparkFlashcard>(
+    await db
+      .from('spark_flashcards')
+      .select('*')
+      .eq('id', cardId)
+      .maybeSingle()
+  );
 }
 
 /** Guarda tarjetas nuevas y devuelve cuántas quedaron (omite las repetidas). */
@@ -590,13 +603,10 @@ export async function insertFlashcards(
   incoming: { topic_id: string | null; session_id: string | null; front: string; back: string; hint?: string | null }[]
 ): Promise<number> {
   if (!incoming.length) return 0;
-  const { data: existing } = await db
-    .from('spark_flashcards')
-    .select('front')
-    .eq('user_id', userId);
-  const seen = new Set(
-    ((existing ?? []) as { front: string }[]).map((c) => c.front.trim().toLowerCase())
+  const existing = rows<{ front: string }>(
+    await db.from('spark_flashcards').select('front').eq('user_id', userId)
   );
+  const seen = new Set(existing.map((c) => c.front.trim().toLowerCase()));
   const cards = incoming.filter((c) => {
     const key = c.front.trim().toLowerCase();
     if (seen.has(key)) return false;
@@ -604,7 +614,7 @@ export async function insertFlashcards(
     return true;
   });
   if (!cards.length) return 0;
-  const rows = cards.map((c) => ({
+  const fresh = cards.map((c) => ({
     user_id: userId,
     topic_id: c.topic_id,
     session_id: c.session_id,
@@ -612,9 +622,9 @@ export async function insertFlashcards(
     back: c.back,
     hint: c.hint ?? null,
   }));
-  const { error } = await db.from('spark_flashcards').insert(rows);
+  const { error } = await db.from('spark_flashcards').insert(fresh);
   if (error) throw new Error(error.message);
-  return rows.length;
+  return fresh.length;
 }
 
 export async function updateFlashcardReview(
@@ -641,24 +651,26 @@ export async function getAllMastery(
   db: Client,
   userId: string
 ): Promise<SparkMasteryState[]> {
-  const { data } = await db
-    .from('spark_mastery_states')
-    .select('*')
-    .eq('user_id', userId)
-    .order('mastery_score', { ascending: true });
-  return (data ?? []) as SparkMasteryState[];
+  return rows<SparkMasteryState>(
+    await db
+      .from('spark_mastery_states')
+      .select('*')
+      .eq('user_id', userId)
+      .order('mastery_score', { ascending: true })
+  );
 }
 
 export async function getDueFlashcardsCount(
   db: Client,
   userId: string
 ): Promise<number> {
-  const { count } = await db
+  const { count, error } = await db
     .from('spark_flashcards')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId)
     .eq('is_archived', false)
     .lte('next_review_at', new Date().toISOString());
+  assertRead(error);
   return count ?? 0;
 }
 
@@ -668,12 +680,13 @@ export async function getFlashcardsBySession(
   db: Client,
   sessionId: string
 ): Promise<import('@/modules/spark/types').SparkFlashcard[]> {
-  const { data } = await db
-    .from('spark_flashcards')
-    .select('*')
-    .eq('session_id', sessionId)
-    .order('created_at', { ascending: true });
-  return (data ?? []) as import('@/modules/spark/types').SparkFlashcard[];
+  return rows<import('@/modules/spark/types').SparkFlashcard>(
+    await db
+      .from('spark_flashcards')
+      .select('*')
+      .eq('session_id', sessionId)
+      .order('created_at', { ascending: true })
+  );
 }
 
 // ── Stats / racha (Pilar B: weekly overview + heatmap) ───────
@@ -689,14 +702,15 @@ export async function getCompletedSessionsLast(
   days: number
 ): Promise<SparkLearningSession[]> {
   const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-  const { data } = await db
-    .from('spark_learning_sessions')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('status', 'completed')
-    .gte('ended_at', cutoff)
-    .order('ended_at', { ascending: false });
-  return (data ?? []) as SparkLearningSession[];
+  return rows<SparkLearningSession>(
+    await db
+      .from('spark_learning_sessions')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('status', 'completed')
+      .gte('ended_at', cutoff)
+      .order('ended_at', { ascending: false })
+  );
 }
 
 /** Hora de cada turno por sesión, para medir el tiempo de estudio. */
@@ -706,12 +720,11 @@ export async function getTurnTimes(
 ): Promise<Map<string, string[]>> {
   const times = new Map<string, string[]>();
   if (!sessionIds.length) return times;
-  const { data } = await db
-    .from('spark_session_turns')
-    .select('session_id, created_at')
-    .in('session_id', sessionIds);
-  for (const row of (data ?? []) as { session_id: string; created_at: string }[]) {
-    times.set(row.session_id, [...(times.get(row.session_id) ?? []), row.created_at]);
+  const turns = rows<{ session_id: string; created_at: string }>(
+    await db.from('spark_session_turns').select('session_id, created_at').in('session_id', sessionIds)
+  );
+  for (const turn of turns) {
+    times.set(turn.session_id, [...(times.get(turn.session_id) ?? []), turn.created_at]);
   }
   return times;
 }
@@ -721,13 +734,15 @@ export async function getTurnTimes(
 type Person = { id: string; is_anonymous?: boolean };
 
 async function usedToday(db: Client, userId: string): Promise<number> {
-  const { data } = await db
-    .from('spark_rate_limits')
-    .select('count')
-    .eq('user_id', userId)
-    .eq('day', new Date().toISOString().slice(0, 10))
-    .maybeSingle();
-  return (data as { count: number } | null)?.count ?? 0;
+  const day = row<{ count: number }>(
+    await db
+      .from('spark_rate_limits')
+      .select('count')
+      .eq('user_id', userId)
+      .eq('day', new Date().toISOString().slice(0, 10))
+      .maybeSingle()
+  );
+  return day?.count ?? 0;
 }
 
 /**

@@ -65,7 +65,8 @@ export function DatesButton({
           <DialogHeader>
             <DialogTitle>Pruebas y entregas</DialogTitle>
             <DialogDescription>
-              Cuando falte una semana, Hoy te propondrá simulacros y Nova irá a lo que más pesa.
+              Cuando falte una semana, Hoy te propondrá simulacros y Nova irá a lo que más pesa. Las
+              que tengas en Focus llegan solas.
             </DialogDescription>
           </DialogHeader>
           <form

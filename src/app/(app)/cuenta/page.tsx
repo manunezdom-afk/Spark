@@ -62,7 +62,7 @@ export default async function AccountPage() {
 
         <SetupSection
           title="Pruebas y entregas"
-          hint="Con la fecha, Hoy cambia el plan a medida que se acerca."
+          hint="Con la fecha, Hoy cambia el plan a medida que se acerca. Las que tengas en Focus llegan solas."
         >
           <div className="flex flex-col gap-4">
             {dates.length > 0 && (
