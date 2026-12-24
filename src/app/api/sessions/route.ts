@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   createSession,
-  deleteAllSessions,
+  deleteSessions,
+  EngineNotEnabledError,
   getSessions,
   getUserContext,
   getTopicsByIds,
@@ -14,26 +15,19 @@ import {
   getKairosSnapshot,
   expandKairosDescendants,
 } from "@/lib/spark/kairos-bridge";
+import { emptyUserContext } from "@/lib/spark/user-context";
 import { buildEngineConfig } from "@/modules/spark/engines";
 import type {
   CreateSessionRequest,
   EngineContext,
-  SparkUserContext,
+  SessionStatus,
 } from "@/modules/spark/types";
 
-function emptyUserContext(userId: string): SparkUserContext {
-  return {
-    id: "",
-    user_id: userId,
-    career: null,
-    user_role: null,
-    active_projects: [],
-    personal_goals: [],
-    learning_style: null,
-    custom_context: null,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
+const STATUSES: SessionStatus[] = ["active", "completed", "abandoned"];
+
+function readStatus(request: NextRequest): SessionStatus | undefined {
+  const value = new URL(request.url).searchParams.get("status");
+  return STATUSES.find((s) => s === value);
 }
 
 export async function POST(request: NextRequest) {
@@ -121,9 +115,10 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ session }, { status: 201 });
   } catch (err) {
+    console.error("[sessions] no se pudo crear la sesión", { engine: body.engine, err });
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Error desconocido" },
-      { status: 400 }
+      { error: err instanceof Error ? err.message : "No pude crear la sesión." },
+      { status: err instanceof EngineNotEnabledError ? 503 : 400 }
     );
   }
 }
@@ -133,20 +128,13 @@ export async function GET(request: NextRequest) {
   const { data: { user } } = await db.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { searchParams } = new URL(request.url);
-  const status = searchParams.get("status") as
-    | "active"
-    | "completed"
-    | "abandoned"
-    | undefined;
-
-  const sessions = await getSessions(db, user.id, status ?? undefined);
+  const sessions = await getSessions(db, user.id, readStatus(request));
   return NextResponse.json({ sessions });
 }
 
-// Bulk delete: borra TODAS las sesiones del usuario actual. Por seguridad,
-// requiere el header `x-confirm: clear-all-sessions` para evitar disparos
-// accidentales (CSRF defense in depth además del cookie de auth).
+// Borrado en grupo. Con `?status=active` borra solo las abiertas; sin filtro,
+// todo el historial. Exige el header `x-confirm: clear-all-sessions` para
+// evitar disparos accidentales.
 export async function DELETE(request: NextRequest) {
   const db = await getSupabaseServerClient();
   const { data: { user } } = await db.auth.getUser();
@@ -161,7 +149,7 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    const removed = await deleteAllSessions(db, user.id);
+    const removed = await deleteSessions(db, user.id, readStatus(request));
     return NextResponse.json({ ok: true, removed });
   } catch (err) {
     return NextResponse.json(

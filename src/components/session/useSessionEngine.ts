@@ -1,208 +1,146 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { postSSE } from "@/lib/streaming/client";
-import { validatePayloadForEngine } from "@/modules/spark/types/payload-guards";
-import type {
-  ScorePayload,
-  SparkLearningSession,
-  SparkSessionTurn,
-  TurnPayload,
-} from "@/modules/spark/types";
+import { toast } from "sonner";
 
-export type EngineStatus = "idle" | "streaming" | "completing" | "error";
+import { postSSE } from "@/lib/streaming/client";
+
+import { isHintRequest } from "@/modules/spark/conversation";
+import type { SparkLearningSession, SparkSessionTurn } from "@/modules/spark/types";
 
 /**
- * Shared session engine. Each method-specific experience component
- * uses this to drive the AI loop without re-implementing the SSE
- * plumbing or the completion flow. The chat UI is gone; what remains
- * is the lifecycle: kickoff → send → done → complete.
- *
- * Returns the live transcript (used by experiences to interpret state)
- * plus actions. Experiences wrap the transcript in their own layout
- * (capas, rondas, decisiones, mapa, etc.), never as chat bubbles.
+ * - `streaming`: Nova está respondiendo.
+ * - `error`: la respuesta de Nova falló. Lo que escribió el usuario ya está
+ *   guardado; `retry` vuelve a pedirla sin repetir su mensaje.
+ * - `completing`: evaluando la sesión para mostrar el resumen.
  */
+export type EngineStatus = "idle" | "streaming" | "completing" | "error";
+
+const KICKOFF = "[Inicio] Comienza la sesión según tu rol y contexto.";
+
+/** Lleva la conversación con Nova. Cada método dibuja su propia pantalla. */
 export function useSessionEngine({
   session,
   initialTurns,
-  autoKickoff = true,
 }: {
   session: SparkLearningSession;
   initialTurns: SparkSessionTurn[];
-  autoKickoff?: boolean;
 }) {
   const router = useRouter();
-  const [turns, setTurns] = useState<SparkSessionTurn[]>(initialTurns);
+  const [turns, setTurns] = useState(initialTurns);
   const [streamingText, setStreamingText] = useState("");
   const [status, setStatus] = useState<EngineStatus>("idle");
-  const [warning, setWarning] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [completionScore, setCompletionScore] = useState<ScorePayload | null>(null);
-  const kickedOffRef = useRef(false);
-  // Remember the last message + opts so the user can retry without us
-  // re-persisting a duplicate user turn or losing the synthetic flag.
-  const lastSendRef = useRef<{
-    content: string;
-    opts: { synthetic?: boolean };
-  } | null>(null);
+  // El estado de React llega tarde a dos toques seguidos; la referencia no.
+  const busyRef = useRef(false);
 
-  // Reset when session id changes (route navigation)
-  useEffect(() => {
-    setTurns(initialTurns);
-  }, [initialTurns]);
-
-  const send = useCallback(
-    async (
-      content: string,
-      opts: { synthetic?: boolean } = {},
-    ): Promise<{ payload: TurnPayload | null; turn: SparkSessionTurn | null }> => {
-      if (status === "streaming" || status === "completing") {
-        return { payload: null, turn: null };
-      }
-      const trimmed = content.trim();
-      if (!trimmed) return { payload: null, turn: null };
-
-      lastSendRef.current = { content: trimmed, opts };
+  const request = useCallback(
+    async (body: { content?: string; retry?: boolean }): Promise<boolean> => {
+      if (busyRef.current) return false;
+      busyRef.current = true;
       setStatus("streaming");
       setStreamingText("");
-      setWarning(null);
       setErrorMessage(null);
 
-      let lastPayload: TurnPayload | null = null;
-      let assistantTurn: SparkSessionTurn | null = null;
+      // El arranque y los reintentos no dependen de guardar un mensaje nuevo.
+      let saved = body.retry === true || body.content === KICKOFF;
+      let answered = false;
+      let failure: string | null = null;
 
-      await postSSE(
-        `/api/sessions/${session.id}/message`,
-        { session_id: session.id, content: trimmed },
-        {
-          "user-turn": (data) => {
-            if (opts.synthetic) return; // kickoff turns aren't surfaced
-            setTurns((prev) => [...prev, data as SparkSessionTurn]);
-          },
-          "text-delta": (data) => {
-            setStreamingText((prev) => prev + data.chunk);
-          },
-          payload: (data) => {
-            // Validate the payload against the engine's expected shape
-            // before letting it reach the experience. If the model emits
-            // something missing required fields, surface a warning the
-            // experience renders instead of silently rendering broken UI.
-            const validated = validatePayloadForEngine(session.engine, data);
-            if (validated) {
-              lastPayload = validated;
-            } else {
-              lastPayload = null;
-              const msg =
-                "Nova devolvió una respuesta sin el formato esperado. Reintenta en un momento.";
-              setWarning(msg);
-              toast.warning(msg, { duration: 6000 });
-            }
-          },
-          warning: (data) => {
-            setWarning(data.message);
-            // Surface as toast too so the user sees it regardless of
-            // whether the active experience renders the warning state.
-            // Used for rate-limit alerts and JSON parse warnings.
-            toast.warning(data.message, { duration: 6000 });
-          },
-          done: (data) => {
-            const turn = (data as { turn: SparkSessionTurn }).turn;
-            assistantTurn = { ...turn, payload: lastPayload ?? turn.payload };
-            setTurns((prev) => {
-              const idx = prev.findIndex((t) => t.id === turn.id);
-              if (idx >= 0) {
-                const next = [...prev];
-                next[idx] = assistantTurn!;
-                return next;
-              }
-              return [...prev, assistantTurn!];
-            });
-            setStreamingText("");
-            setStatus("idle");
-          },
-          error: (data) => {
-            // Surface the message in the UI (banner inside the experience)
-            // instead of relying on the toast alone — toasts auto-dismiss
-            // and the user lost the trail of what happened.
-            toast.error(data.message);
-            setErrorMessage(data.message);
-            setStatus("error");
-            setStreamingText("");
-          },
+      const addTurn = (turn: SparkSessionTurn) =>
+        setTurns((prev) => (prev.some((t) => t.id === turn.id) ? prev : [...prev, turn]));
+
+      await postSSE(`/api/sessions/${session.id}/message`, body, {
+        "user-turn": (data) => {
+          saved = true;
+          addTurn(data as SparkSessionTurn);
         },
-      );
+        "text-delta": ({ chunk }) => setStreamingText((prev) => prev + chunk),
+        warning: ({ message }) => toast.warning(message, { duration: 6000 }),
+        done: (data) => {
+          answered = true;
+          addTurn(data.turn as SparkSessionTurn);
+        },
+        error: ({ message }) => {
+          failure = message;
+        },
+      });
 
-      return { payload: lastPayload, turn: assistantTurn };
+      busyRef.current = false;
+      setStreamingText("");
+      if (answered) {
+        setStatus("idle");
+        return true;
+      }
+      const message = failure ?? "La conexión se cortó antes de que Nova terminara.";
+      if (saved) {
+        setErrorMessage(message);
+        setStatus("error");
+      } else {
+        // No llegó a guardarse: la pregunta sigue abierta y el usuario
+        // conserva su texto para volver a enviarlo.
+        toast.error(message);
+        setStatus("idle");
+      }
+      return saved;
     },
-    [session.id, session.engine, status],
+    [session.id],
   );
 
-  // Auto-fire the first assistant turn when the conversation is empty.
+  // Al entrar: arranca la sesión nueva o pide la respuesta que quedó
+  // pendiente si se cerró la página mientras Nova contestaba.
+  const startedRef = useRef(false);
   useEffect(() => {
-    if (!autoKickoff) return;
-    if (kickedOffRef.current) return;
-    if (initialTurns.length > 0) return;
-    if (session.status !== "active") return;
-    kickedOffRef.current = true;
-    void send("[Inicio] Comienza la sesión según tu rol y contexto.", {
-      synthetic: true,
-    });
-  }, [autoKickoff, initialTurns.length, session.status, send]);
+    if (startedRef.current || session.status !== "active") return;
+    startedRef.current = true;
+    if (initialTurns.length === 0) void request({ content: KICKOFF });
+    else if (initialTurns.at(-1)?.role === "user") void request({ retry: true });
+  }, [initialTurns, request, session.status]);
 
-  const retry = useCallback(async () => {
-    const last = lastSendRef.current;
-    if (!last) return;
-    if (status === "streaming" || status === "completing") return;
-    // We deliberately reuse send() so the server picks up the next
-    // turn_index from the live DB state. The user turn may have been
-    // persisted on the failed attempt — that's accepted; the alternative
-    // (a dedicated retry endpoint) is more code for a rare edge case.
-    await send(last.content, last.opts);
-  }, [send, status]);
+  /** Envía una respuesta. Devuelve false si no llegó a guardarse. */
+  const send = useCallback((content: string) => request({ content }), [request]);
+
+  const retry = useCallback(() => {
+    void request(turns.length === 0 ? { content: KICKOFF } : { retry: true });
+  }, [request, turns.length]);
 
   const complete = useCallback(async () => {
-    if (status === "streaming" || status === "completing") return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setStatus("completing");
     try {
-      const res = await fetch(`/api/sessions/${session.id}/complete`, {
-        method: "POST",
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? "Error");
-      setCompletionScore(body.score as ScorePayload);
-      setStatus("idle");
+      const res = await fetch(`/api/sessions/${session.id}/complete`, { method: "POST" });
+      // 409: ya estaba cerrada (dos pestañas, doble toque). El resumen existe.
+      if (!res.ok && res.status !== 409) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "No pude evaluar la sesión. Intenta de nuevo.");
+      }
+      router.replace(`/sessions/${session.id}/summary`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al evaluar");
+      busyRef.current = false;
       setStatus("idle");
+      toast.error(
+        err instanceof Error && err.name !== "TypeError"
+          ? err.message
+          : "Sin conexión. Tu sesión está guardada: intenta terminarla de nuevo.",
+      );
     }
-  }, [session.id, status]);
+  }, [router, session.id]);
 
-  const exit = useCallback(() => {
-    router.push("/dashboard");
-  }, [router]);
-
-  const lastAssistantTurn = [...turns].reverse().find((t) => t.role === "assistant");
-  const userTurnsCount = turns.filter((t) => t.role === "user").length;
-  const assistantTurnsCount = turns.filter((t) => t.role === "assistant").length;
-
+  const lastTurn = turns.at(-1);
   return {
     turns,
     streamingText,
     status,
-    warning,
     errorMessage,
-    canRetry: status === "error" && lastSendRef.current !== null,
-    completionScore,
     send,
     retry,
     complete,
-    exit,
-    lastAssistantTurn,
-    userTurnsCount,
-    assistantTurnsCount,
-    isCompleted: completionScore !== null || session.status === "completed",
+    hasStarted: turns.some((t) => t.role === "assistant"),
+    hasAnswered: turns.some((t) => t.role === "user" && !isHintRequest(t.content)),
+    /** Mensaje del usuario que todavía espera respuesta. */
+    pending: lastTurn?.role === "user" ? lastTurn.content : null,
   };
 }
 

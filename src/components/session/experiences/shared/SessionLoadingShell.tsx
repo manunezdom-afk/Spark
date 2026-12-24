@@ -1,181 +1,78 @@
 "use client";
 
-import { SessionShell } from "../../SessionShell";
-import { ENGINE_LABELS } from "@/modules/spark/engines";
+import { hexToRgba } from "@/lib/utils/color";
+
+import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
-import type {
-  LearningEngine,
-  SparkLearningSession,
-  SparkTopic,
-} from "@/modules/spark/types";
+import type { LearningEngine, SparkLearningSession, SparkTopic } from "@/modules/spark/types";
+
+import { SessionShell } from "../../SessionShell";
 
 /**
- * Pantalla de carga de una sesión activa. Se muestra hasta que llega
- * el primer assistant turn de Nova (la "apertura" de la actividad),
- * para evitar que el usuario vea el panel principal sin contenido
- * mientras Nova genera su primera respuesta.
- *
- * Usa el mismo SessionShell que la experiencia final, así no hay
- * salto de chrome entre loading y contenido. Solo cambia el cuerpo:
- * un hero centrado con el icono del método, un texto de "Preparando…"
- * con copy por engine, 3 dots animados como progress, y un par de
- * skeleton cards que insinúan el layout final.
- *
- * IMPORTANTE: deliberadamente NO mostramos el streamingText vivo de
- * Nova. Aunque era un nice-to-have, en la práctica el usuario lo
- * percibe como "la actividad se está construyendo a la vista", que
- * es exactamente lo que queremos evitar. Mejor mostrar un loading
- * limpio que la cocina abierta.
+ * Espera a pantalla completa: mientras Nova prepara la apertura y, al final,
+ * mientras evalúa. No muestra el texto a medio escribir.
  */
 export function SessionLoadingShell({
   session,
   topics,
+  evaluating = false,
 }: {
   session: SparkLearningSession;
   topics: SparkTopic[];
+  evaluating?: boolean;
 }) {
   const theme = getEngineTheme(session.engine);
   const Icon = theme.Icon;
-  const copy = LOADING_COPY[session.engine] ?? LOADING_COPY_FALLBACK;
 
   return (
-    <SessionShell
-      engine={session.engine}
-      topics={topics}
-      status="active"
-      canComplete={false}
-    >
-      <div className="flex flex-col items-center justify-center min-h-[55vh] px-6 py-12 max-w-3xl mx-auto w-full">
-        {/* Icono con halo del theme */}
-        <div className="relative mb-7">
-          <div
-            className="absolute inset-0 rounded-3xl blur-2xl"
-            style={{
-              background: theme.stageGlow,
-              opacity: 0.45,
-              transform: "scale(1.4)",
-            }}
-            aria-hidden
+    <SessionShell engine={session.engine} topics={topics}>
+      <div
+        role="status"
+        className="mx-auto flex min-h-[70vh] w-full max-w-xl flex-col items-center justify-center px-6 py-12 text-center"
+      >
+        <div className="relative mb-8 h-28 w-28" aria-hidden>
+          <span
+            className="absolute -inset-10 rounded-full opacity-60 blur-2xl"
+            style={{ background: theme.stageGlow }}
           />
-          <div
-            className="relative w-[72px] h-[72px] rounded-3xl flex items-center justify-center border bg-white/80 backdrop-blur-sm spark-loading-pulse"
-            style={{
-              borderColor: hexToRgba(theme.accent, 0.32),
-              boxShadow: `0 8px 32px ${hexToRgba(theme.accent, 0.12)}`,
-            }}
+          <span
+            className="absolute inset-0 animate-[spin_9s_linear_infinite] rounded-full border-2 border-dashed"
+            style={{ borderColor: hexToRgba(theme.accent, 0.45) }}
+          />
+          <span
+            className="absolute inset-3 animate-[spin_6s_linear_infinite_reverse] rounded-full border border-dashed"
+            style={{ borderColor: hexToRgba(theme.accent, 0.35) }}
+          />
+          <span
+            className="animate-brand-pulse absolute inset-6 inline-flex items-center justify-center rounded-full text-white shadow-lift"
+            style={{ background: theme.coachGradient }}
           >
-            <Icon
-              className="w-8 h-8"
-              strokeWidth={1.5}
-              style={{ color: theme.accent }}
-            />
-          </div>
+            <Icon className="h-7 w-7" strokeWidth={1.5} />
+          </span>
         </div>
-
-        {/* Kicker */}
-        <div
-          className="font-medium text-[11px] mb-3"
-          style={{ color: theme.accent }}
-        >
-          {ENGINE_LABELS[session.engine]} · {theme.streamingLabel}
-        </div>
-
-        {/* Título */}
-        <h2 className="text-2xl md:text-[28px] font-semibold tracking-tight text-foreground mb-2.5 text-center leading-tight">
-          Preparando tu sesión…
-        </h2>
-
-        {/* Subtítulo por engine */}
-        <p className="text-[14px] text-muted-foreground max-w-md text-center leading-relaxed mb-8">
-          {copy}
+        <p className="mb-2 text-[13px] font-semibold" style={{ color: theme.ink }}>
+          {ENGINE_LABELS[session.engine]}
         </p>
-
-        {/* 3 dots animados — sin preview del stream */}
-        <div className="flex items-center gap-2 mb-8" aria-label="Cargando">
-          <span
-            className="w-2 h-2 rounded-full spark-loading-dot"
-            style={{ background: theme.accent }}
-          />
-          <span
-            className="w-2 h-2 rounded-full spark-loading-dot"
-            style={{ background: theme.accent, animationDelay: "0.2s" }}
-          />
-          <span
-            className="w-2 h-2 rounded-full spark-loading-dot"
-            style={{ background: theme.accent, animationDelay: "0.4s" }}
-          />
-        </div>
-
-        {/* Skeleton: 1 card grande + 1 lateral angosto, alusivo al layout final */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-4 w-full">
-          <div
-            className="h-[140px] rounded-3xl border bg-white/40 backdrop-blur-sm spark-loading-shimmer"
-            style={{ borderColor: hexToRgba(theme.accent, 0.12) }}
-            aria-hidden
-          />
-          <div
-            className="hidden lg:block h-[140px] rounded-3xl border bg-white/30 backdrop-blur-sm spark-loading-shimmer"
-            style={{
-              borderColor: hexToRgba(theme.accent, 0.10),
-              animationDelay: "0.15s",
-            }}
-            aria-hidden
-          />
-        </div>
+        <h2 className="mb-2 text-[24px] font-semibold leading-tight tracking-tight text-ink md:text-[28px]">
+          {evaluating ? "Preparando tu resultado…" : "Preparando tu sesión…"}
+        </h2>
+        <p className="max-w-md text-[15px] leading-relaxed text-ink-secondary">
+          {evaluating
+            ? "Nova está releyendo tus respuestas para ponerte nota y armar tu repaso."
+            : LOADING_COPY[session.engine]}
+        </p>
       </div>
-
-      {/* Animaciones: pulse suave del icono, dots, shimmer del skeleton */}
-      <style>{`
-        @keyframes spark-loading-pulse {
-          0%, 100% { transform: scale(1); }
-          50% { transform: scale(1.04); }
-        }
-        @keyframes spark-loading-dot {
-          0%, 60%, 100% { opacity: 0.3; transform: scale(0.85); }
-          30% { opacity: 1; transform: scale(1.05); }
-        }
-        @keyframes spark-loading-shimmer {
-          0% { opacity: 0.55; }
-          50% { opacity: 0.85; }
-          100% { opacity: 0.55; }
-        }
-        .spark-loading-pulse { animation: spark-loading-pulse 2.4s ease-in-out infinite; }
-        .spark-loading-dot { animation: spark-loading-dot 1.4s ease-in-out infinite; }
-        .spark-loading-shimmer { animation: spark-loading-shimmer 2.2s ease-in-out infinite; }
-      `}</style>
     </SessionShell>
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Copy por método. Cada uno refleja la personalidad de la actividad
-// para que el loading se sienta del método correcto, no genérico.
-
 const LOADING_COPY: Record<LearningEngine, string> = {
-  socratic:
-    "Construyendo las preguntas que te van a llevar al porqué del concepto.",
-  debugger:
-    "Plantando los errores escondidos en un texto plausible. Tu trabajo: cazarlos.",
-  devils_advocate:
-    "Afilando las objeciones para atacar el flanco más débil de tu postura.",
-  bridge_builder:
-    "Mapeando los conceptos para encontrar conexiones que no son obvias.",
-  roleplay:
-    "Armando la escena del caso. En un momento entras al personaje.",
-  feynman:
-    "El niño curioso se está frotando las manos, preparándose para escucharte.",
-  test_alternativas:
-    "Generando preguntas para tu prueba con corrección automática.",
-  test_desarrollo:
-    "Generando preguntas para tu prueba con evaluación por IA.",
+  socratic: "Construyendo las preguntas que te van a llevar al porqué.",
+  debugger: "Plantando los errores en un texto creíble. Tu trabajo: cazarlos.",
+  devils_advocate: "Afilando las objeciones para probar tu postura.",
+  bridge_builder: "Mapeando los conceptos para encontrar conexiones que no son obvias.",
+  roleplay: "Armando la escena. En un momento entras al caso.",
+  feynman: "Un niño muy curioso se está sentando a escucharte.",
+  test_alternativas: "Preparando las preguntas de tu prueba.",
+  test_desarrollo: "Preparando las preguntas de tu prueba.",
 };
-
-const LOADING_COPY_FALLBACK = "Nova está preparando la actividad.";
-
-function hexToRgba(hex: string, alpha: number) {
-  const value = hex.replace("#", "");
-  const r = parseInt(value.slice(0, 2), 16);
-  const g = parseInt(value.slice(2, 4), 16);
-  const b = parseInt(value.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}

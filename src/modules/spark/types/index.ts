@@ -37,6 +37,7 @@ export interface TestQuestionResult {
   score: number;             // 0-100
   feedback: string;
   correct_answer?: string;   // for alternativas: text of correct option
+  user_answer?: string;      // for alternativas: text of the chosen option
 }
 
 export interface TestResult {
@@ -248,6 +249,8 @@ export interface SocraticLayerPayload {
    * trabajar (cada una en una línea, máx 5).
    */
   gaps_detected: string[];
+  /** El turno es una pista pedida por el usuario: la capa no avanza. */
+  is_hint?: boolean;
 }
 
 /**
@@ -337,6 +340,8 @@ export interface FeynmanPayload {
   simplicity_score: number | null;
   /** Comentario gracioso o reacción ingeniosa del niño. */
   child_reaction: string | null;
+  /** Solo en el cierre — lo que el niño entendió, con sus palabras. */
+  child_summary?: string | null;
 }
 
 /**
@@ -362,6 +367,8 @@ export interface DefendVolleyPayload {
   solidity_score: number | null;
   /** Una línea de feedback sobre la defensa anterior (qué resistió, qué cedió). */
   prior_defense_note: string | null;
+  /** Cierre del debate: ya no se espera otra defensa. */
+  is_verdict?: boolean;
 }
 
 export interface TestQuestionsPayload {
@@ -414,6 +421,8 @@ export interface GraphNodePayload {
   type: 'graph_node';
   nodes: { label: string; category: string }[];
   edges: { source: string; target: string; relationship: string }[];
+  /** Calidad de la última conexión evaluada (ver BridgeProposalPayload). */
+  prior_quality?: BridgeProposalPayload['prior_quality'];
 }
 
 export interface ScorePayload {
@@ -421,6 +430,32 @@ export interface ScorePayload {
   score: number;
   breakdown: { criterion: string; value: number }[];
   feedback: string;
+}
+
+/** Un hueco detectado en una sesión o prueba, listo para guardarse. */
+export interface DetectedError {
+  type: ErrorType;
+  description: string;
+  example: string | null;
+  /** Título del tema al que pertenece (null = el primero de la sesión). */
+  topic: string | null;
+}
+
+/** Una tarjeta de repaso nacida de una sesión o prueba. */
+export interface DetectedCard {
+  front: string;
+  back: string;
+  hint: string | null;
+  topic: string | null;
+}
+
+/** Todo lo que deja la evaluación final de una sesión. */
+export interface SessionEvaluation {
+  score: ScorePayload;
+  errors: DetectedError[];
+  cards: DetectedCard[];
+  /** Números (1-based) de los errores persistentes que el usuario ya superó. */
+  overcome: number[];
 }
 
 // ── SM-2 input/output ────────────────────────────────────────
@@ -473,8 +508,10 @@ export interface TopicMaterial {
 }
 
 export interface SendMessageRequest {
-  session_id: string;
-  content: string;
+  session_id?: string;
+  content?: string;
+  /** Vuelve a pedir la respuesta del último mensaje, sin guardarlo otra vez. */
+  retry?: boolean;
 }
 
 export interface EngineContext {
@@ -487,4 +524,7 @@ export interface EngineContext {
   /** Configuración declarada por el usuario al crear la sesión. */
   objective?: SessionObjective | null;
   intensity?: SessionIntensity | null;
+  /** Solo en Caso real: con quién y en qué situación se entrena. */
+  persona?: string | null;
+  scenario?: string | null;
 }

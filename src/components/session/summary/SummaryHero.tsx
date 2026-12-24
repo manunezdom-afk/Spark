@@ -1,5 +1,5 @@
 import { Award } from "lucide-react";
-import { ENGINE_LABELS } from "@/modules/spark/engines";
+import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
 import { hexToRgba } from "@/lib/utils/color";
 import type { LearningEngine } from "@/modules/spark/types";

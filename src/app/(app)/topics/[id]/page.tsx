@@ -23,7 +23,7 @@ import { KairosSourceHeader } from "@/components/topics/KairosSourceHeader";
 import { KairosFlashcardsImport } from "@/components/topics/KairosFlashcardsImport";
 import { TopicActions } from "@/components/topics/TopicActions";
 import { MethodQuickCard } from "@/components/methods/MethodQuickCard";
-import { ENGINE_LABELS } from "@/modules/spark/engines";
+import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import type { LearningEngine, TopicMaterial } from "@/modules/spark/types";
 
 export const dynamic = "force-dynamic";

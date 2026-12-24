@@ -31,7 +31,7 @@ describe("buildEngineConfig", () => {
         { engine: "roleplay", topic_ids: ["t1"] },
         ctx
       )
-    ).toThrow(/persona/);
+    ).toThrow(/personaje/);
   });
 
   it("rejects bridge_builder with single topic", () => {
@@ -40,7 +40,7 @@ describe("buildEngineConfig", () => {
         { engine: "bridge_builder", topic_ids: ["t1"] },
         ctx
       )
-    ).toThrow(/at least 2/);
+    ).toThrow(/al menos 2 temas/);
   });
 
   it("rejects devils_advocate with two topics", () => {
@@ -49,7 +49,7 @@ describe("buildEngineConfig", () => {
         { engine: "devils_advocate", topic_ids: ["t1", "t2"] },
         ctx
       )
-    ).toThrow(/at most 1/);
+    ).toThrow(/como máximo 1 tema/);
   });
 
   it("accepts socratic with one topic", () => {

@@ -11,7 +11,7 @@ import {
   ENGINE_LABELS,
   ENGINE_DESCRIPTIONS,
   ENGINE_TAGS,
-} from "@/modules/spark/engines";
+} from "@/modules/spark/engines/catalog";
 import type { LearningEngine } from "@/modules/spark/types";
 
 const PREVIEW_ENGINES: LearningEngine[] = [

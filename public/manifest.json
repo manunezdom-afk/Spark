@@ -1,14 +1,17 @@
 {
-  "name": "Spark — Entrenador cognitivo",
+  "name": "Spark — No memorizas: entrenas",
   "short_name": "Spark",
-  "description": "Motor de aprendizaje activo. Cinco engines para construir memoria duradera.",
+  "description": "Entrena lo que estudias con seis métodos de aprendizaje activo.",
   "start_url": "/dashboard",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#07080B",
-  "theme_color": "#07080B",
+  "background_color": "#FBF9F6",
+  "theme_color": "#FBF9F6",
   "lang": "es",
-  "categories": ["education", "productivity"],
+  "categories": [
+    "education",
+    "productivity"
+  ],
   "icons": [
     {
       "src": "/icons/icon.svg",

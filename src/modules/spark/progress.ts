@@ -1,0 +1,373 @@
+// En qué punto va una sesión, leído de sus turnos. Funciones puras: las
+// pantallas solo dibujan lo que sale de aquí.
+//
+// Regla común a los métodos por turnos: lo que Nova evalúa en un turno
+// (nota, comentario, calidad) habla de la respuesta ANTERIOR del usuario.
+
+import { isHintRequest } from "./conversation";
+import type {
+  BridgeProposalPayload,
+  DebuggerPayload,
+  DefendVolleyPayload,
+  FeynmanPayload,
+  GraphNodePayload,
+  RoleplayScenePayload,
+  SocraticLayerPayload,
+  SparkSessionTurn,
+} from "./types";
+
+type PayloadOf<T extends NonNullable<SparkSessionTurn["payload"]>["type"]> = Extract<
+  NonNullable<SparkSessionTurn["payload"]>,
+  { type: T }
+>;
+
+function payloadOf<T extends NonNullable<SparkSessionTurn["payload"]>["type"]>(
+  turn: SparkSessionTurn,
+  type: T,
+): PayloadOf<T> | null {
+  return turn.payload?.type === type ? (turn.payload as PayloadOf<T>) : null;
+}
+
+/** Quita la etiqueta inicial («[Defender] Sostengo mi posición.») del mensaje. */
+export function messageBody(content: string): string {
+  return content.replace(/^\[[^\]]+\][^\n]*\n+/, "").replace(/^\[[^\]]+\]\s*/, "").trim();
+}
+
+/** Etiqueta con la que el usuario marcó su jugada, en minúsculas. */
+export function messageTag(content: string): string | null {
+  return content.match(/^\[([^\]]+)\]/)?.[1]?.toLowerCase() ?? null;
+}
+
+// ── Preguntas guiadas ────────────────────────────────────────
+
+export const SOCRATIC_LAYERS = ["Superficie", "Causas", "Límites", "Síntesis"] as const;
+
+export interface SocraticStep {
+  layer: number;
+  question: string;
+  answer: string | null;
+  grade: number | null;
+  note: string | null;
+}
+
+export interface SocraticProgress {
+  steps: SocraticStep[];
+  /** Pregunta que espera respuesta. */
+  open: (SocraticStep & { intro: string; hint: string | null }) | null;
+  closing: { text: string; summary: string | null; gaps: string[] } | null;
+}
+
+const isSocraticClosing = (p: SocraticLayerPayload) =>
+  Boolean(p.closing_summary) || p.question.trim().toLowerCase() === "cierre";
+
+export function readSocratic(turns: SparkSessionTurn[]): SocraticProgress {
+  const progress: SocraticProgress = { steps: [], open: null, closing: null };
+
+  for (const turn of turns) {
+    const open = progress.open;
+    if (turn.role === "user") {
+      if (!open || isHintRequest(turn.content)) continue;
+      const { layer, question, grade, note } = open;
+      progress.steps.push({ layer, question, grade, note, answer: turn.content });
+      progress.open = null;
+      continue;
+    }
+    if (turn.role !== "assistant" || turn.payload?.type === "score") continue;
+
+    const payload = payloadOf(turn, "socratic_layer");
+    // Una pista no abre otra pregunta: acompaña a la que ya estaba.
+    if (open && (payload?.is_hint || payload?.question === open.question)) {
+      progress.open = { ...open, hint: turn.content || open.hint };
+      continue;
+    }
+    const last = progress.steps.at(-1);
+    if (payload && last && last.grade === null) {
+      last.grade = payload.prior_answer_grade;
+      last.note = payload.prior_answer_note;
+    }
+    if (payload && isSocraticClosing(payload)) {
+      progress.closing = {
+        text: turn.content,
+        summary: payload.closing_summary,
+        gaps: payload.gaps_detected ?? [],
+      };
+      progress.open = null;
+      continue;
+    }
+    progress.open = {
+      layer: payload?.layer ?? Math.min(SOCRATIC_LAYERS.length, progress.steps.length + 1),
+      question: payload?.question ?? turn.content,
+      // La pregunta ya se muestra en grande: el texto queda como entrada.
+      intro: payload ? turn.content.replace(payload.question, "").trim() : "",
+      hint: null,
+      answer: null,
+      grade: null,
+      note: null,
+    };
+  }
+
+  return progress;
+}
+
+// ── Cazar errores ────────────────────────────────────────────
+
+export interface HuntProgress {
+  briefing: DebuggerPayload | null;
+  /** Mensaje con el que el usuario envió su revisión. */
+  report: string | null;
+  verdict: string | null;
+}
+
+export function readHunt(turns: SparkSessionTurn[]): HuntProgress {
+  const progress: HuntProgress = { briefing: null, report: null, verdict: null };
+  for (const turn of turns) {
+    if (turn.role === "assistant" && !progress.briefing) {
+      progress.briefing = payloadOf(turn, "debugger");
+    } else if (turn.role === "user" && progress.briefing && !progress.report) {
+      progress.report = turn.content;
+    } else if (turn.role === "assistant" && progress.report && !progress.verdict) {
+      progress.verdict = turn.content || null;
+    }
+  }
+  return progress;
+}
+
+// ── Defender postura ─────────────────────────────────────────
+
+export const DUEL_ROUNDS = ["Postura", "Objeción I", "Objeción II", "Veredicto"] as const;
+const LAST_DUEL_ROUND = 3;
+
+export interface DuelRound {
+  round: number;
+  attack: DefendVolleyPayload | null;
+  text: string;
+  answer: string | null;
+  /** Lo que valió la respuesta de esta ronda. */
+  score: number | null;
+  note: string | null;
+}
+
+export interface DuelProgress {
+  rounds: DuelRound[];
+  open: DuelRound | null;
+  verdict: DuelRound | null;
+}
+
+export function readDuel(turns: SparkSessionTurn[]): DuelProgress {
+  const rounds: DuelRound[] = [];
+  let open: DuelRound | null = null;
+  let verdict: DuelRound | null = null;
+
+  for (const turn of turns) {
+    if (turn.role === "user") {
+      if (!open) continue;
+      rounds.push({ ...open, answer: turn.content });
+      open = null;
+      continue;
+    }
+    if (turn.role !== "assistant" || turn.payload?.type === "score") continue;
+
+    const attack = payloadOf(turn, "defend_volley");
+    const last = rounds.at(-1);
+    if (attack && last && last.score === null) {
+      last.score = attack.solidity_score;
+      last.note = attack.prior_defense_note;
+    }
+    const round = attack?.round ?? rounds.length;
+    const next: DuelRound = {
+      round,
+      attack,
+      text: turn.content,
+      answer: null,
+      score: null,
+      note: null,
+    };
+    if (attack?.is_verdict || round >= LAST_DUEL_ROUND) {
+      verdict = next;
+      open = null;
+    } else {
+      open = next;
+    }
+  }
+
+  return { rounds, open, verdict };
+}
+
+// ── Conectar temas ───────────────────────────────────────────
+
+export type BridgeQuality = NonNullable<BridgeProposalPayload["prior_quality"]>;
+
+export interface Bridge {
+  index: number;
+  proposal: BridgeProposalPayload | null;
+  text: string;
+  answer: string | null;
+  /** Calidad de la respuesta que dio el usuario a ESTA conexión. */
+  quality: BridgeQuality | null;
+}
+
+export interface BridgeProgress {
+  opening: { text: string; answered: boolean } | null;
+  bridges: Bridge[];
+  open: Bridge | null;
+  closing: { text: string; graph: GraphNodePayload } | null;
+}
+
+export function readBridges(turns: SparkSessionTurn[]): BridgeProgress {
+  const progress: BridgeProgress = { opening: null, bridges: [], open: null, closing: null };
+
+  for (const turn of turns) {
+    if (turn.role === "user") {
+      if (progress.open) {
+        progress.bridges.push({ ...progress.open, answer: turn.content });
+        progress.open = null;
+      } else if (progress.opening) {
+        progress.opening.answered = true;
+      }
+      continue;
+    }
+    if (turn.role !== "assistant" || turn.payload?.type === "score") continue;
+
+    const graph = payloadOf(turn, "graph_node");
+    const proposal = payloadOf(turn, "bridge_proposal");
+    const last = progress.bridges.at(-1);
+    const quality = graph?.prior_quality ?? proposal?.prior_quality ?? null;
+    if (last && last.quality === null) last.quality = quality;
+
+    if (graph) {
+      progress.closing = { text: turn.content, graph };
+      progress.open = null;
+      continue;
+    }
+    const isOpening = proposal ? proposal.proposal_index === 0 : !progress.opening;
+    if (isOpening && !progress.opening) {
+      progress.opening = { text: turn.content || proposal?.mechanism || "", answered: false };
+      continue;
+    }
+    progress.open = {
+      index: progress.bridges.length + 1,
+      proposal,
+      text: turn.content,
+      answer: null,
+      quality: null,
+    };
+  }
+
+  return progress;
+}
+
+// ── Caso real ────────────────────────────────────────────────
+
+export const CASE_ACTS = ["Apertura", "Tensión", "Decisión", "Cierre"] as const;
+const LAST_ACT = 4;
+
+export interface CaseAct {
+  act: number;
+  scene: RoleplayScenePayload | null;
+  text: string;
+  move: string | null;
+}
+
+export interface CaseProgress {
+  acts: CaseAct[];
+  open: CaseAct | null;
+  debrief: CaseAct | null;
+}
+
+export function readCase(turns: SparkSessionTurn[]): CaseProgress {
+  const acts: CaseAct[] = [];
+  let open: CaseAct | null = null;
+  let debrief: CaseAct | null = null;
+
+  for (const turn of turns) {
+    if (turn.role === "user") {
+      if (!open) continue;
+      acts.push({ ...open, move: turn.content });
+      open = null;
+      continue;
+    }
+    if (turn.role !== "assistant" || turn.payload?.type === "score") continue;
+
+    const scene = payloadOf(turn, "roleplay_scene");
+    const act = scene?.act ?? Math.min(LAST_ACT, acts.length + 1);
+    const next: CaseAct = { act, scene, text: turn.content, move: null };
+    if (scene?.is_debrief || act >= LAST_ACT) {
+      debrief = next;
+      open = null;
+    } else {
+      open = next;
+    }
+  }
+
+  return { acts, open, debrief };
+}
+
+// ── Método Feynman ───────────────────────────────────────────
+
+export const FEYNMAN_ROUNDS = ["Primera vez", "Más simple", "El detalle", "Cierre"] as const;
+const LAST_FEYNMAN_ROUND = 4;
+
+export interface FeynmanRound {
+  round: number;
+  payload: FeynmanPayload | null;
+  text: string;
+  explanation: string | null;
+  /** Qué tan simple fue la explicación de esta ronda. */
+  simplicity: number | null;
+  jargon: string[];
+}
+
+export interface FeynmanProgress {
+  rounds: FeynmanRound[];
+  open: FeynmanRound | null;
+  closing: FeynmanRound | null;
+}
+
+export function readFeynman(turns: SparkSessionTurn[]): FeynmanProgress {
+  const rounds: FeynmanRound[] = [];
+  let open: FeynmanRound | null = null;
+  let closing: FeynmanRound | null = null;
+
+  for (const turn of turns) {
+    if (turn.role === "user") {
+      if (!open) continue;
+      rounds.push({ ...open, explanation: turn.content });
+      open = null;
+      continue;
+    }
+    if (turn.role !== "assistant" || turn.payload?.type === "score") continue;
+
+    const payload = payloadOf(turn, "feynman");
+    const last = rounds.at(-1);
+    if (payload && last && last.simplicity === null) {
+      last.simplicity = payload.simplicity_score;
+      last.jargon = payload.jargon_detected ?? [];
+    }
+    const round = payload?.round ?? Math.min(LAST_FEYNMAN_ROUND, rounds.length + 1);
+    const next: FeynmanRound = {
+      round,
+      payload,
+      text: turn.content,
+      explanation: null,
+      simplicity: null,
+      jargon: [],
+    };
+    if (payload?.child_summary || round >= LAST_FEYNMAN_ROUND) {
+      closing = next;
+      open = null;
+    } else {
+      open = next;
+    }
+  }
+
+  return { rounds, open, closing };
+}
+
+// ── Comunes ──────────────────────────────────────────────────
+
+/** Promedio entero de las notas que existan, o null si no hay ninguna. */
+export function averageGrade(grades: (number | null)[]): number | null {
+  const valid = grades.filter((g): g is number => typeof g === "number");
+  if (!valid.length) return null;
+  return Math.round(valid.reduce((sum, g) => sum + g, 0) / valid.length);
+}

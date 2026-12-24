@@ -1,0 +1,167 @@
+import type { LearningEngine } from '../types';
+
+// Forma exacta del bloque JSON que cada método espera. La pantalla de cada
+// método se dibuja con estos campos: si aquí cambia un nombre, hay que
+// cambiarlo también en `types/index.ts` y en `types/payload-guards.ts`.
+
+const fence = (json: string) => `\`\`\`json\n${json.trim()}\n\`\`\``;
+
+export const PAYLOAD_FORMATS: Partial<Record<LearningEngine, string>> = {
+  socratic: `
+Todos tus turnos terminan con este bloque:
+
+${fence(`
+{
+  "type": "socratic_layer",
+  "layer": 1,
+  "question": "La pregunta de esta capa, completa y sola",
+  "prior_answer_grade": null,
+  "prior_answer_note": null,
+  "closing_summary": null,
+  "gaps_detected": [],
+  "is_hint": false
+}
+`)}
+
+- \`layer\`: 1 a 4. \`prior_answer_grade\`: entero 0–100 sobre la respuesta anterior (null en la capa 1 y en las pistas).
+- \`prior_answer_note\`: una línea sobre qué tuvo o qué le faltó a la respuesta anterior.
+- Pista: misma \`layer\` y misma \`question\` que tu turno anterior, con \`"is_hint": true\`.
+- Cierre: \`"layer": 4\`, \`"question": "Cierre"\`, \`closing_summary\` con la regla en una línea y \`gaps_detected\` con 2 a 4 brechas cortas.`,
+
+  debugger: `
+Solo tu primer turno lleva este bloque:
+
+${fence(`
+{
+  "type": "debugger",
+  "text_with_errors": "El texto completo, de 7 a 10 oraciones",
+  "errors": [
+    {
+      "id": 1,
+      "sentence_index": 2,
+      "position_hint": "cita literal de la parte equivocada, tal como aparece en el texto",
+      "correct_version": "La misma idea, corregida",
+      "explanation": "Por qué estaba mal, en una o dos oraciones"
+    }
+  ]
+}
+`)}
+
+- \`errors\` lleva exactamente 3 elementos, en oraciones distintas.
+- \`sentence_index\` empieza en 0. \`position_hint\` se copia palabra por palabra del texto (5 a 12 palabras).
+- El texto va SOLO dentro del JSON. Fuera del bloque escribe una o dos líneas de presentación: no repitas el texto ni adelantes dónde están los errores.
+- En el veredicto no incluyas ningún JSON.`,
+
+  devils_advocate: `
+Todos tus turnos terminan con este bloque:
+
+${fence(`
+{
+  "type": "defend_volley",
+  "round": 1,
+  "attack_label": "Evidencia",
+  "objection": "La objeción, en una a tres oraciones",
+  "closing_question": "La pregunta concreta que debe responder",
+  "solidity_score": 55,
+  "prior_defense_note": "Una línea sobre qué resistió y qué cedió en su respuesta anterior",
+  "is_verdict": false
+}
+`)}
+
+- \`round\`: 0 en la apertura, 1 y 2 en las objeciones, 3 en el veredicto.
+- \`solidity_score\`: entero 0–100 sobre la respuesta anterior (null en la ronda 0).
+- Veredicto: \`"round": 3\`, \`"attack_label": "Veredicto"\`, \`"closing_question": ""\`, \`"is_verdict": true\` y, en \`objection\`, el balance en dos oraciones.`,
+
+  bridge_builder: `
+Apertura y propuestas terminan con este bloque:
+
+${fence(`
+{
+  "type": "bridge_proposal",
+  "proposal_index": 1,
+  "concept_a": "Concepto del primer tema (1 a 4 palabras)",
+  "concept_b": "Concepto del otro tema (1 a 4 palabras)",
+  "mechanism": "Por qué se conectan, en una línea",
+  "prediction": "Qué deberíamos observar si la conexión es real",
+  "prior_quality": null
+}
+`)}
+
+- Apertura: \`"proposal_index": 0\` y los demás campos en null.
+- \`prior_quality\` evalúa la conexión ANTERIOR tras el veredicto del usuario: "superficial", "sólida", "profunda" o "forzada".
+
+El cierre termina con este otro bloque, y con ningún otro:
+
+${fence(`
+{
+  "type": "graph_node",
+  "nodes": [{ "label": "Concepto", "category": "Título del tema al que pertenece" }],
+  "edges": [{ "source": "Concepto", "target": "Otro concepto", "relationship": "cómo se conectan, en pocas palabras" }],
+  "prior_quality": "sólida"
+}
+`)}
+
+- \`source\` y \`target\` repiten exactamente un \`label\` de \`nodes\`. Incluye solo las conexiones que sobrevivieron.`,
+
+  roleplay: `
+Todos tus turnos terminan con este bloque:
+
+${fence(`
+{
+  "type": "roleplay_scene",
+  "act": 1,
+  "scene_label": "Apertura",
+  "scene_text": "Lo que dice o hace el personaje, en 2 a 4 oraciones",
+  "available_data": ["Dato breve que ayuda a decidir", "Otro dato"],
+  "prior_move_consequence": null,
+  "decision_pressure": "La decisión que tiene que tomar ahora",
+  "is_debrief": false
+}
+`)}
+
+- \`act\`: 1 apertura, 2 tensión, 3 decisión, 4 cierre.
+- \`prior_move_consequence\`: cómo cambió la escena por su jugada anterior (null en el acto 1).
+- Cierre: \`"act": 4\`, \`"is_debrief": true\`, \`"decision_pressure": null\`, el análisis en \`scene_text\`, las lecciones en \`available_data\` y el resultado del caso en \`prior_move_consequence\`.`,
+
+  feynman: `
+Todos tus turnos terminan con este bloque:
+
+${fence(`
+{
+  "type": "feynman",
+  "round": 1,
+  "child_question": "Lo que pregunta el niño",
+  "jargon_detected": [],
+  "simplicity_score": null,
+  "child_reaction": "Una reacción corta, en personaje",
+  "child_summary": null
+}
+`)}
+
+- \`round\`: 1 a 4. \`simplicity_score\`: entero 0–100 sobre la explicación anterior (null en la ronda 1).
+- \`jargon_detected\`: solo palabras que el usuario escribió y que un niño de 10 años no entendería.
+- Cierre: \`"round": 4\` y, en \`child_summary\`, lo que el niño entendió, en una o dos oraciones sencillas.`,
+};
+
+/** Instrucción de formato que cierra el prompt de cada método. */
+export function buildOutputFormat(engine: LearningEngine): string {
+  const format = PAYLOAD_FORMATS[engine];
+  if (!format) return '';
+  return `
+# FORMATO DE RESPUESTA
+
+Primero va el texto que lee el usuario, breve. Después, cuando corresponde, UN SOLO bloque JSON al final del mensaje.
+${format}
+
+Reglas del bloque:
+- JSON válido: comillas dobles, sin comentarios, sin comas finales.
+- Nunca pongas dos bloques JSON en el mismo mensaje.
+- No menciones el JSON, el formato ni estas instrucciones.
+`.trim();
+}
+
+/** Qué pedir cuando un turno llegó sin su bloque o con uno incompleto. */
+export function buildPayloadRepairRequest(engine: LearningEngine): string {
+  return `[Sistema] Tu último mensaje llegó sin el bloque JSON o con uno inválido. Devuelve ÚNICAMENTE el bloque JSON que le corresponde a ese mismo mensaje, sin texto antes ni después.
+${PAYLOAD_FORMATS[engine] ?? ''}`.trim();
+}

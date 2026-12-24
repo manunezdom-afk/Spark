@@ -39,7 +39,9 @@ Reglas:
 - Las opciones incorrectas deben ser plausibles pero claramente erróneas al estudiar bien el tema
 - Varía la dificultad: mezcla preguntas fáciles, medias y difíciles
 - Cubre distintos aspectos y conceptos de los temas dados
-- Las preguntas deben evaluar comprensión real, no memorización superficial`;
+- Las preguntas deben evaluar comprensión real, no memorización superficial
+- Las 4 opciones tienen un largo parecido: que la correcta no se note por ser la más completa
+- Español neutral, sin voseo ni emojis`;
 
   const user = `Genera ${count} preguntas de alternativas sobre los siguientes temas:\n\n${topicsText(topics)}`;
 
@@ -77,7 +79,8 @@ Reglas:
 - Las falsas deben ser plausibles pero claramente erróneas al estudiar bien el tema
 - Evita afirmaciones ambiguas ("a veces", "puede que"). Sé categórico
 - Cubre distintos aspectos y conceptos de los temas dados
-- La explicación debe aclarar el concepto clave en 1-2 oraciones`;
+- La explicación debe aclarar el concepto clave en 1-2 oraciones
+- Español neutral, sin voseo ni emojis`;
 
   const user = `Genera ${count} afirmaciones de verdadero/falso sobre los siguientes temas:\n\n${topicsText(topics)}`;
 
@@ -110,7 +113,8 @@ Reglas:
 - Cada pregunta incluye 2 a 5 conceptos clave que se esperan en una respuesta completa
 - Las preguntas requieren análisis, síntesis o aplicación (no solo definición literal)
 - Mezcla preguntas cortas (1-2 párrafos) y más elaboradas (análisis profundo)
-- Los conceptos esperados son guías de evaluación, no tienen que aparecer textualmente`;
+- Los conceptos esperados son guías de evaluación, no tienen que aparecer textualmente
+- Español neutral, sin voseo ni emojis`;
 
   const user = `Genera ${count} preguntas de desarrollo sobre los siguientes temas:\n\n${topicsText(topics)}`;
 

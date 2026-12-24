@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 
+import { FAST_MODEL, friendlyAIError, getClaudeClient, readText } from "@/lib/ai/claude";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   getTopic,
   insertFlashcards,
-  checkAndIncrementRateLimit,
+  checkRateLimit,
+  incrementRateLimit,
 } from "@/lib/spark/queries";
 import { extractJsonPayload } from "@/lib/streaming/sse";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
@@ -58,7 +59,7 @@ export async function POST(req: Request) {
 
   const desired = Math.max(3, Math.min(10, body.count ?? 6));
 
-  const rate = await checkAndIncrementRateLimit(db, user.id);
+  const rate = await checkRateLimit(db, user.id);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Llegaste al límite diario de IA." },
@@ -100,16 +101,15 @@ export async function POST(req: Request) {
   ].join("\n");
 
   try {
-    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
-    const response = await client.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 1500,
+    const response = await getClaudeClient().messages.create({
+      model: FAST_MODEL,
+      max_tokens: 2000,
       system: SYSTEM,
       messages: [{ role: "user", content: userPrompt }],
     });
 
-    const block = response.content.find((c) => c.type === "text");
-    const raw = block && block.type === "text" ? block.text : "";
+    await incrementRateLimit(db, user.id);
+    const raw = readText(response);
     const parsed = extractJsonPayload<{
       cards: { front: string; back: string; hint?: string }[];
     }>(raw);
@@ -137,7 +137,7 @@ export async function POST(req: Request) {
       );
     }
 
-    await insertFlashcards(
+    const created = await insertFlashcards(
       db,
       user.id,
       trimmed.map((c) => ({
@@ -150,13 +150,13 @@ export async function POST(req: Request) {
     );
 
     return NextResponse.json({
-      created: trimmed.length,
+      created,
       cards: trimmed,
     });
   } catch (err) {
     console.error("[nova/flashcards]", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Error generando tarjetas." },
+      { error: friendlyAIError(err) },
       { status: 502 },
     );
   }

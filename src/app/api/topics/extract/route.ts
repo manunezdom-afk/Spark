@@ -1,7 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import { FAST_MODEL, friendlyAIError, getClaudeClient, readText } from "@/lib/ai/claude";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { checkAndIncrementRateLimit } from "@/lib/spark/queries";
+import { checkRateLimit, incrementRateLimit } from "@/lib/spark/queries";
+import { extractJsonPayload } from "@/lib/streaming/sse";
+
+/** Suficiente para un capítulo; más allá, la lista de conceptos no mejora. */
+const MAX_CHARS = 24000;
 
 const EXTRACTOR_PROMPT = `Eres un extractor de conceptos atómicos para una herramienta de aprendizaje activo.
 
@@ -45,38 +49,40 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Necesito al menos 50 caracteres de contexto." }, { status: 400 });
   }
 
-  const rate = await checkAndIncrementRateLimit(db, user.id);
+  const rate = await checkRateLimit(db, user.id);
   if (!rate.allowed) {
     return NextResponse.json({ error: "Límite diario de IA alcanzado." }, { status: 429 });
   }
 
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
-
   try {
-    const response = await client.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 2048,
+    const response = await getClaudeClient().messages.create({
+      model: FAST_MODEL,
+      max_tokens: 2500,
       system: EXTRACTOR_PROMPT,
-      messages: [{ role: "user", content: text }],
+      messages: [{ role: "user", content: text.trim().slice(0, MAX_CHARS) }],
     });
+    await incrementRateLimit(db, user.id);
 
-    const block = response.content.find((c) => c.type === "text");
-    const raw = block && block.type === "text" ? block.text : "";
-    const match = raw.match(/```json\n([\s\S]*?)\n```/);
-    if (!match) {
-      return NextResponse.json({ error: "El modelo no devolvió un JSON válido. Intenta con texto distinto." }, { status: 502 });
-    }
-
-    const parsed = JSON.parse(match[1]) as { topics?: ExtractedTopic[] };
-    if (!parsed.topics?.length) {
-      return NextResponse.json({ error: "No encontré conceptos en el texto." }, { status: 422 });
-    }
-
-    return NextResponse.json({ topics: parsed.topics.slice(0, 10) });
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Error en el extractor" },
-      { status: 502 }
+    const parsed = extractJsonPayload<{ topics?: Partial<ExtractedTopic>[] }>(readText(response));
+    const topics = (parsed?.topics ?? []).flatMap((t) =>
+      t.title?.trim()
+        ? [{
+            title: t.title.trim(),
+            summary: t.summary?.trim() ?? "",
+            category: t.category?.trim() ?? "",
+            tags: Array.isArray(t.tags) ? t.tags.filter((tag) => typeof tag === "string") : [],
+          }]
+        : [],
     );
+    if (!topics.length) {
+      return NextResponse.json(
+        { error: "No encontré conceptos claros en ese texto. Prueba con un fragmento más completo." },
+        { status: 422 },
+      );
+    }
+    return NextResponse.json({ topics: topics.slice(0, 10) });
+  } catch (err) {
+    console.error("[topics/extract]", err);
+    return NextResponse.json({ error: friendlyAIError(err) }, { status: 502 });
   }
 }

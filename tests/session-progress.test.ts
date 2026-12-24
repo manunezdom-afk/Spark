@@ -1,0 +1,245 @@
+import { describe, expect, it } from "vitest";
+import { HINT_MESSAGE } from "@/modules/spark/conversation";
+import {
+  averageGrade,
+  messageBody,
+  messageTag,
+  readBridges,
+  readCase,
+  readDuel,
+  readFeynman,
+  readHunt,
+  readSocratic,
+} from "@/modules/spark/progress";
+import type {
+  BridgeProposalPayload,
+  DefendVolleyPayload,
+  FeynmanPayload,
+  RoleplayScenePayload,
+  SocraticLayerPayload,
+} from "@/modules/spark/types";
+import { turns } from "./helpers";
+
+const layer = (over: Partial<SocraticLayerPayload>): SocraticLayerPayload => ({
+  type: "socratic_layer",
+  layer: 1,
+  question: "¿Por qué?",
+  prior_answer_grade: null,
+  prior_answer_note: null,
+  closing_summary: null,
+  gaps_detected: [],
+  ...over,
+});
+
+describe("Preguntas guiadas", () => {
+  const q1 = layer({ question: "¿Por qué compra?" });
+  const q2 = layer({ layer: 2, question: "¿Qué lo causa?", prior_answer_grade: 48, prior_answer_note: "Falta la causa" });
+
+  it("pone la nota en la respuesta anterior, no en la pregunta nueva", () => {
+    const p = readSocratic(turns(["assistant", "Hola", q1], ["user", "Por estatus"], ["assistant", "Sigamos", q2]));
+    expect(p.steps).toEqual([
+      { layer: 1, question: "¿Por qué compra?", answer: "Por estatus", grade: 48, note: "Falta la causa" },
+    ]);
+    expect(p.open).toMatchObject({ layer: 2, question: "¿Qué lo causa?", grade: null });
+  });
+
+  it("una pista no cuenta como respuesta ni avanza de capa", () => {
+    const p = readSocratic(
+      turns(
+        ["assistant", "Hola", q1],
+        ["user", HINT_MESSAGE],
+        ["assistant", "Mira quién observa la compra", layer({ ...q1, is_hint: true })],
+      ),
+    );
+    expect(p.steps).toHaveLength(0);
+    expect(p.open).toMatchObject({ layer: 1, question: "¿Por qué compra?", hint: "Mira quién observa la compra" });
+  });
+
+  it("tras responder no queda pregunta abierta hasta que Nova contesta", () => {
+    const p = readSocratic(turns(["assistant", "Hola", q1], ["user", "Por estatus"]));
+    expect(p.open).toBeNull();
+    expect(p.closing).toBeNull();
+  });
+
+  it("reconoce el cierre y califica la última respuesta", () => {
+    const p = readSocratic(
+      turns(
+        ["assistant", "", layer({ layer: 4, question: "¿Cuál es la regla?" })],
+        ["user", "Pagamos por señales"],
+        ["assistant", "Bien", layer({ layer: 4, question: "Cierre", prior_answer_grade: 80, closing_summary: "La regla", gaps_detected: ["Riesgo"] })],
+      ),
+    );
+    expect(p.open).toBeNull();
+    expect(p.closing).toEqual({ text: "Bien", summary: "La regla", gaps: ["Riesgo"] });
+    expect(p.steps[0].grade).toBe(80);
+  });
+
+  it("sin bloque estructurado usa el texto como pregunta", () => {
+    const p = readSocratic(turns(["assistant", "¿Qué pasaría si no hay marca?"]));
+    expect(p.open?.question).toBe("¿Qué pasaría si no hay marca?");
+  });
+});
+
+describe("Defender postura", () => {
+  const volley = (over: Partial<DefendVolleyPayload>): DefendVolleyPayload => ({
+    type: "defend_volley",
+    round: 0,
+    attack_label: "Apertura",
+    objection: "Declara tu postura",
+    closing_question: "¿Cuál es?",
+    solidity_score: null,
+    prior_defense_note: null,
+    ...over,
+  });
+  const full = turns(
+    ["assistant", "", volley({})],
+    ["user", "Mi postura: el consumidor decide con la razón."],
+    ["assistant", "", volley({ round: 1, solidity_score: 55, prior_defense_note: "Clara" })],
+    ["user", "[Defender] Sostengo.\n\nLa marca es información."],
+    ["assistant", "", volley({ round: 2, solidity_score: 68, prior_defense_note: "Buen matiz" })],
+    ["user", "[Conceder] Concedo.\n\nA veces falla."],
+    ["assistant", "**Balance**", volley({ round: 3, solidity_score: 72, prior_defense_note: "Honesto", is_verdict: true })],
+  );
+
+  it("avanza de objeción en objeción (antes se quedaba en la postura)", () => {
+    expect(readDuel(full.slice(0, 3)).open?.round).toBe(1);
+    expect(readDuel(full.slice(0, 5)).open?.round).toBe(2);
+  });
+
+  it("cada ronda guarda la nota de SU respuesta", () => {
+    expect(readDuel(full).rounds.map((r) => [r.round, r.score, r.note])).toEqual([
+      [0, 55, "Clara"],
+      [1, 68, "Buen matiz"],
+      [2, 72, "Honesto"],
+    ]);
+  });
+
+  it("termina en el veredicto, sin pedir otra respuesta", () => {
+    const p = readDuel(full);
+    expect(p.open).toBeNull();
+    expect(p.verdict?.text).toBe("**Balance**");
+  });
+});
+
+describe("Conectar temas", () => {
+  const bridge = (over: Partial<BridgeProposalPayload>): BridgeProposalPayload => ({
+    type: "bridge_proposal",
+    proposal_index: 0,
+    concept_a: null,
+    concept_b: null,
+    mechanism: null,
+    prediction: null,
+    prior_quality: null,
+    ...over,
+  });
+  const p1 = bridge({ proposal_index: 1, concept_a: "A", concept_b: "B", mechanism: "m1" });
+  const p2 = bridge({ proposal_index: 2, concept_a: "C", concept_b: "D", mechanism: "m2", prior_quality: "sólida" });
+
+  it("numera las conexiones y califica la anterior", () => {
+    const p = readBridges(
+      turns(["assistant", "Mapa", bridge({})], ["user", "Empecemos"], ["assistant", "", p1], ["user", "[Validar] Sí"], ["assistant", "", p2]),
+    );
+    expect(p.opening).toEqual({ text: "Mapa", answered: true });
+    expect(p.bridges).toMatchObject([{ index: 1, quality: "sólida" }]);
+    expect(p.open?.index).toBe(2);
+  });
+
+  it("el mapa final cierra la sesión en vez de abrir otra propuesta", () => {
+    const p = readBridges(
+      turns(["assistant", "Mapa", bridge({})], ["user", "Empecemos"], ["assistant", "", p1], ["user", "[Refutar] No"], [
+        "assistant",
+        "Sobrevivió una",
+        { type: "graph_node", nodes: [], edges: [], prior_quality: "forzada" },
+      ]),
+    );
+    expect(p.open).toBeNull();
+    expect(p.closing?.text).toBe("Sobrevivió una");
+    expect(p.bridges[0].quality).toBe("forzada");
+  });
+});
+
+describe("Caso real", () => {
+  const scene = (over: Partial<RoleplayScenePayload>): RoleplayScenePayload => ({
+    type: "roleplay_scene",
+    act: 1,
+    scene_label: "Apertura",
+    scene_text: "Tengo veinte minutos",
+    available_data: [],
+    prior_move_consequence: null,
+    decision_pressure: "¿Qué propones?",
+    ...over,
+  });
+
+  it("empareja cada acto con la jugada y separa el cierre", () => {
+    const p = readCase(
+      turns(
+        ["assistant", "", scene({})],
+        ["user", "[Pregunto] Pido datos.\n\n¿Quién compra?"],
+        ["assistant", "", scene({ act: 4, is_debrief: true, decision_pressure: null })],
+      ),
+    );
+    expect(p.acts).toMatchObject([{ act: 1, move: "[Pregunto] Pido datos.\n\n¿Quién compra?" }]);
+    expect(p.open).toBeNull();
+    expect(p.debrief?.act).toBe(4);
+  });
+});
+
+describe("Método Feynman", () => {
+  const child = (over: Partial<FeynmanPayload>): FeynmanPayload => ({
+    type: "feynman",
+    round: 1,
+    child_question: "¿Me lo explicas?",
+    jargon_detected: [],
+    simplicity_score: null,
+    child_reaction: null,
+    ...over,
+  });
+
+  it("asigna simpleza y jerga a la explicación que las provocó", () => {
+    const p = readFeynman(
+      turns(
+        ["assistant", "", child({})],
+        ["user", "Es por estatus"],
+        ["assistant", "", child({ round: 2, simplicity_score: 58, jargon_detected: ["estatus"] })],
+      ),
+    );
+    expect(p.rounds).toMatchObject([{ round: 1, simplicity: 58, jargon: ["estatus"] }]);
+    expect(p.open?.round).toBe(2);
+  });
+
+  it("cierra cuando el niño cuenta lo que entendió", () => {
+    const p = readFeynman(turns(["assistant", "", child({ round: 4, child_summary: "Compramos para pertenecer" })]));
+    expect(p.open).toBeNull();
+    expect(p.closing?.payload?.child_summary).toBe("Compramos para pertenecer");
+  });
+});
+
+describe("Cazar errores", () => {
+  const briefing = {
+    type: "debugger" as const,
+    text_with_errors: "Uno. Dos.",
+    errors: [{ id: 1, position_hint: "Dos", correct_version: "2", explanation: "x" }],
+  };
+  it("guarda la revisión y el veredicto de Nova", () => {
+    expect(readHunt(turns(["assistant", "Lee", briefing], ["user", "Mi revisión"], ["assistant", "**Veredicto**"]))).toEqual({
+      briefing,
+      report: "Mi revisión",
+      verdict: "**Veredicto**",
+    });
+  });
+});
+
+describe("Mensajes con etiqueta", () => {
+  it("separa la etiqueta del texto", () => {
+    const text = "[Defender] Sostengo mi posición.\n\nLa marca es información.";
+    expect(messageTag(text)).toBe("defender");
+    expect(messageBody(text)).toBe("La marca es información.");
+    expect(messageBody("[Validar] Tiene sentido")).toBe("Tiene sentido");
+    expect(messageBody("[Validar]\nPárrafo uno.\n\nPárrafo dos.")).toBe("Párrafo uno.\n\nPárrafo dos.");
+    expect(messageTag("Sin etiqueta")).toBeNull();
+  });
+  it("promedia solo las notas que existen", () => {
+    expect(averageGrade([50, null, 71])).toBe(61);
+    expect(averageGrade([null])).toBeNull();
+  });
+});

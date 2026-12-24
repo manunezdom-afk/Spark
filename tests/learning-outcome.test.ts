@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { findSimilarError, similarity } from "@/lib/spark/error-matching";
+import { resolveTopicId } from "@/lib/spark/outcome";
+import { gradeChoices, reviewFromTest, sanitizeQuestions, toPublicQuestions } from "@/lib/spark/test-grading";
+import { buildEvaluatorPrompt, parseEvaluation } from "@/modules/spark/prompts/evaluator";
+import type { EngineContext, SparkTopic } from "@/modules/spark/types";
+import { turns } from "./helpers";
+
+describe("parseEvaluation", () => {
+  it("redondea y acota la nota, y descarta lo que viene mal formado", () => {
+    const result = parseEvaluation({
+      score: "72.6",
+      feedback: "Bien",
+      breakdown: [{ criterion: "Profundidad", value: 140 }, { criterion: "", value: 3 }, null],
+      errors: [{ type: "inventado", description: "Confunde causa y efecto" }, { description: "" }],
+      cards: [{ front: "¿Qué?", back: "Eso" }, { front: "sin reverso" }],
+      overcome: [1, 0, "2", 3.5],
+    });
+    expect(result?.score).toEqual({
+      type: "score",
+      score: 73,
+      breakdown: [{ criterion: "Profundidad", value: 100 }],
+      feedback: "Bien",
+    });
+    expect(result?.errors).toEqual([
+      { type: "conceptual", description: "Confunde causa y efecto", example: null, topic: null },
+    ]);
+    expect(result?.cards).toHaveLength(1);
+    expect(result?.overcome).toEqual([1]);
+  });
+
+  it("sin nota o sin comentario no hay evaluación", () => {
+    expect(parseEvaluation({ feedback: "Bien" })).toBeNull();
+    expect(parseEvaluation({ score: 50 })).toBeNull();
+    expect(parseEvaluation(null)).toBeNull();
+  });
+});
+
+describe("buildEvaluatorPrompt", () => {
+  it("incluye lo que Nova preguntó, no solo su texto", () => {
+    const ctx = { topics: [{ title: "Fotosíntesis" }], error_patterns: [], mastery: [] } as unknown as EngineContext;
+    const { system, user } = buildEvaluatorPrompt(
+      "socratic",
+      ctx,
+      turns(
+        ["assistant", "Hola", { type: "socratic_layer", layer: 1, question: "¿De dónde sale el oxígeno?", prior_answer_grade: null, prior_answer_note: null, closing_summary: null, gaps_detected: [] }],
+        ["user", "Del agua"],
+      ),
+    );
+    expect(system).toContain("«Fotosíntesis»");
+    expect(user).toContain("¿De dónde sale el oxígeno?");
+    expect(user).toContain("[Estudiante]\nDel agua");
+  });
+});
+
+describe("errores repetidos", () => {
+  it("reconoce el mismo error con otra redacción", () => {
+    const known = [{ description: "Confunde la señal social con el placer propio" }, { description: "Omite el riesgo percibido" }];
+    expect(findSimilarError("Confunde señal social y placer propio al explicar", known)).toBe(known[0]);
+    expect(findSimilarError("No distingue costo fijo de variable", known)).toBeNull();
+    expect(similarity("", "algo")).toBe(0);
+  });
+  it("ubica el tema por su título y si no, usa el primero", () => {
+    const topics = [{ id: "a", title: "Luz" }, { id: "b", title: "Agua" }] as SparkTopic[];
+    expect(resolveTopicId(" agua ", topics)).toBe("b");
+    expect(resolveTopicId("Otro", topics)).toBe("a");
+    expect(resolveTopicId(null, [])).toBeNull();
+  });
+});
+
+describe("pruebas", () => {
+  const raw = [
+    { id: 9, text: "¿Qué pesa más?", options: ["A. Precio", "B) Riesgo", "C. Color", "D. Hora"], correct_index: 1, explanation: "El riesgo" },
+    { id: 9, text: "Sin respuesta válida", options: ["A. x", "B. y"], correct_index: 7 },
+    { text: "" },
+  ];
+  const first = () => 0;
+  const questions = sanitizeQuestions(raw, "alternativas", 5, first);
+
+  it("renumera, mezcla las opciones y conserva cuál es la correcta", () => {
+    expect(questions).toHaveLength(1);
+    expect(questions[0].id).toBe(1);
+    expect(questions[0].options?.[questions[0].correct_index ?? -1]).toMatch(/Riesgo$/);
+    expect(questions[0].options?.[0]).toMatch(/^A\. /);
+  });
+
+  it("nunca envía al navegador la respuesta ni la explicación", () => {
+    expect(toPublicQuestions(questions)).toEqual([
+      { id: 1, text: "¿Qué pesa más?", options: questions[0].options },
+    ]);
+  });
+
+  it("corrige y convierte lo fallado en errores y tarjetas", () => {
+    const wrong = questions[0].correct_index === 0 ? 1 : 0;
+    const results = gradeChoices(questions, [{ question_id: 1, selected_index: wrong }]);
+    expect(results[0]).toMatchObject({ correct: false, score: 0, correct_answer: "Riesgo" });
+    const review = reviewFromTest("alternativas", questions, results);
+    expect(review.cards).toEqual([{ front: "¿Qué pesa más?", back: "Riesgo. El riesgo", hint: null, topic: null }]);
+    expect(review.errors[0].example).toMatch(/^Respondiste: «/);
+  });
+
+  it("verdadero o falso siempre queda con dos opciones fijas", () => {
+    expect(sanitizeQuestions([{ text: "El agua hierve a 90°", correct_index: 1 }], "verdadero_falso", 5)[0].options).toEqual([
+      "A. Verdadero",
+      "B. Falso",
+    ]);
+  });
+});

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
+import { COACH_MODEL, friendlyAIError, getClaudeClient, readText, UserFacingError } from "@/lib/ai/claude";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   getSession,
@@ -13,43 +14,45 @@ import {
   checkRateLimit,
   incrementRateLimit,
 } from "@/lib/spark/queries";
-import { buildMasterSystemPrompt } from "@/modules/spark/prompts/master-system";
+import { emptyUserContext } from "@/lib/spark/user-context";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 import { sseStream, extractJsonPayload, stripJsonBlock } from "@/lib/streaming/sse";
+import { buildMasterSystemPrompt } from "@/modules/spark/prompts/master-system";
+import { buildPayloadRepairRequest } from "@/modules/spark/prompts/payload-formats";
+import { buildConversation, MAX_ANSWER_CHARS, needsPayload } from "@/modules/spark/conversation";
+import { validatePayloadForEngine } from "@/modules/spark/types/payload-guards";
 import type {
   EngineContext,
   SendMessageRequest,
   SparkSessionTurn,
-  SparkUserContext,
   TurnPayload,
 } from "@/modules/spark/types";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-function emptyUserContext(userId: string): SparkUserContext {
-  return {
-    id: "",
-    user_id: userId,
-    career: null,
-    user_role: null,
-    active_projects: [],
-    personal_goals: [],
-    learning_style: null,
-    custom_context: null,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
-}
+const RATE_LIMIT_DAILY = 100;
+const RATE_LIMIT_WARN_AT = 80;
+const MAX_TOKENS = 4096;
 
 export async function POST(request: NextRequest, { params }: RouteContext) {
   const { id: sessionId } = await params;
   const db = await getSupabaseServerClient();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user) {
+    return NextResponse.json({ error: "Tu sesión expiró. Vuelve a entrar." }, { status: 401 });
+  }
 
-  const body = (await request.json()) as SendMessageRequest;
-  if (!body.content?.trim()) {
-    return NextResponse.json({ error: "content es requerido" }, { status: 400 });
+  const body = (await request.json().catch(() => ({}))) as SendMessageRequest;
+  const content = body.content?.trim() ?? "";
+  const isRetry = body.retry === true;
+  if (!content && !isRetry) {
+    return NextResponse.json({ error: "Escribe algo antes de enviar." }, { status: 400 });
+  }
+  if (content.length > MAX_ANSWER_CHARS) {
+    return NextResponse.json(
+      { error: "Tu respuesta es demasiado larga. Resúmela un poco y vuelve a enviarla." },
+      { status: 400 },
+    );
   }
 
   const session = await getSession(db, sessionId);
@@ -60,20 +63,16 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     return NextResponse.json({ error: "La sesión ya finalizó" }, { status: 409 });
   }
 
-  // Rate limit: check first (read-only), increment only after Anthropic
-  // actually produced a token. If the AI call fails, the user's quota
-  // is not burned.
-  const RATE_LIMIT_DAILY = 100;
-  const RATE_LIMIT_WARN_AT = 80;
+  // Se revisa el límite antes y se descuenta solo cuando la IA empezó a
+  // responder: un fallo nunca gasta el cupo del usuario.
   const rate = await checkRateLimit(db, user.id, RATE_LIMIT_DAILY);
   if (!rate.allowed) {
     return NextResponse.json(
-      { error: "Límite diario de IA alcanzado. Vuelve mañana." },
+      { error: "Llegaste al límite diario de IA. Mañana puedes seguir." },
       { status: 429 }
     );
   }
 
-  // Hydrate context
   const [priorTurns, userCtx, topics, mastery, errors] = await Promise.all([
     getSessionTurns(db, sessionId),
     getUserContext(db, user.id),
@@ -81,6 +80,16 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     getMasteryStates(db, user.id, session.topic_ids),
     getErrorPatterns(db, user.id, session.topic_ids),
   ]);
+
+  // Reintento cuando la respuesta sí se había guardado (se cortó la conexión
+  // al final): se devuelve la misma, sin volver a pedirla.
+  const lastTurn = priorTurns.at(-1);
+  if (isRetry && lastTurn?.role === "assistant") {
+    return sseStream(async (push, close) => {
+      push({ event: "done", data: { turn: lastTurn } });
+      close();
+    });
+  }
 
   const ctx: EngineContext = {
     user: userCtx ?? emptyUserContext(user.id),
@@ -91,40 +100,29 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     prior_turns: priorTurns,
     objective: session.objective,
     intensity: session.intensity,
+    persona: session.persona,
+    scenario: session.scenario,
   };
 
-  // Inject Kairos notes context. If the session has a `selected_note_ids`
-  // subset, we restrict the context to those apuntes (so Nova studies
-  // only "Arte gótico", not the whole "Artes e ideas" subject). Without
-  // a selection we fall back to every Kairos session linked to the
-  // topics — the legacy "study the whole subject" behavior.
-  const allSourceIds = topics.flatMap((t) => t.source_note_ids ?? []);
+  // Notas de Kairos. Si el usuario eligió apuntes concretos, la sesión se
+  // limita a ellos; si no, usa todos los que tenga vinculados el tema.
   const usingSubset = (session.selected_note_ids?.length ?? 0) > 0;
-  const noteIdsForContext = usingSubset
+  const noteIds = usingSubset
     ? session.selected_note_ids
-    : allSourceIds;
+    : topics.flatMap((t) => t.source_note_ids ?? []);
   let kairosContext: string | null = null;
   let kairosFailed = false;
-  if (noteIdsForContext.length) {
+  if (noteIds.length) {
     try {
-      kairosContext = await buildKairosContext(db, user.id, noteIdsForContext);
+      kairosContext = await buildKairosContext(db, user.id, noteIds);
     } catch (kairosErr) {
-      console.error("[message] buildKairosContext failed", {
-        sessionId,
-        userId: user.id,
-        noteCount: noteIdsForContext.length,
-        kairosErr,
-      });
+      console.error("[message] no se pudieron leer los apuntes de Kairos", { sessionId, kairosErr });
       kairosFailed = true;
     }
   }
 
-  // When the user pinned specific apuntes, tell Nova explicitly: stay
-  // inside this scope and avoid spilling into the rest of the subject.
-  // Without this nudge, the model tends to pull in tangential examples
-  // from the broader topic context.
   const scopeInstruction = usingSubset
-    ? `\n\n# ALCANCE DE ESTUDIO\n\nEl estudiante eligió enfocarse en un subconjunto específico de su material para esta sesión (ver "Notas de Kairos del estudiante" más abajo). NO uses información del resto de la materia. Si una pregunta del estudiante se sale del alcance, redirige cortésmente al material seleccionado.`
+    ? `\n\n# ALCANCE DE ESTUDIO\n\nEl estudiante eligió enfocarse en un subconjunto de su material (ver "Notas de Kairos del estudiante" más abajo). NO uses información del resto de la materia. Si algo se sale del alcance, redirige con amabilidad al material elegido.`
     : "";
 
   const systemPrompt =
@@ -132,42 +130,38 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
     scopeInstruction +
     (kairosContext ? `\n\n${kairosContext}` : "");
 
-  // Synthetic kickoff: when the session is empty and the client requests
-  // the first assistant turn, do NOT persist the kickoff string as a user
-  // turn (it's not really from the student). We still need a user message
-  // for the model so it produces an opening turn, so we send a generic
-  // kickoff prompt that won't pollute the transcript.
+  // El arranque no se guarda como mensaje del usuario: no lo escribió él.
+  // Un reintento tampoco: su mensaje ya está guardado.
   const isKickoff =
-    priorTurns.length === 0 && body.content.trim().startsWith("[Inicio]");
+    priorTurns.length === 0 && (isRetry || content.startsWith("[Inicio]"));
 
   let userTurn: SparkSessionTurn | null = null;
-  if (!isKickoff) {
-    // Recompute the next index from the DB rather than using the snapshot
-    // we hydrated earlier — a previous turn could have been written by a
-    // racing request (rare with the client-side guard, but real with
-    // multiple tabs or fast retries) and reusing a stale index collides.
-    const userTurnIndex = await getNextTurnIndex(db, sessionId);
-    userTurn = await appendTurn(db, {
-      session_id: sessionId,
-      role: "user",
-      content: body.content,
-      payload: null,
-      turn_index: userTurnIndex,
-    });
+  if (!isKickoff && !isRetry) {
+    try {
+      userTurn = await appendTurn(db, {
+        session_id: sessionId,
+        role: "user",
+        content,
+        payload: null,
+        turn_index: await getNextTurnIndex(db, sessionId),
+      });
+    } catch (err) {
+      console.error("[message] no se pudo guardar la respuesta del usuario", { sessionId, err });
+      return NextResponse.json(
+        { error: "No pude guardar tu respuesta. Intenta de nuevo." },
+        { status: 500 },
+      );
+    }
   }
 
-  const messages = isKickoff
-    ? [{ role: "user" as const, content: "Inicia la sesión." }]
-    : [
-        ...priorTurns.map((t) => {
-          let content = t.content;
-          if (t.role === "assistant" && t.payload) {
-            content += `\n\n\`\`\`json\n${JSON.stringify(t.payload, null, 2)}\n\`\`\``;
-          }
-          return { role: t.role, content };
-        }),
-        { role: "user" as const, content: body.content },
-      ];
+  const history = userTurn ? [...priorTurns, userTurn] : priorTurns;
+  const messages = buildConversation(history);
+
+  // Las instrucciones no cambian durante la sesión: guardarlas en caché
+  // abarata y acelera cada turno después del primero.
+  const system: Anthropic.TextBlockParam[] = [
+    { type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } },
+  ];
 
   return sseStream(async (push, close, signal) => {
     if (userTurn) push({ event: "user-turn", data: userTurn });
@@ -177,123 +171,93 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
         event: "warning",
         data: {
           message:
-            "Nova no pudo leer tus apuntes de Kairos esta vez. La sesión continúa, pero sin ese contexto.",
+            "Nova no pudo leer tus apuntes de Kairos esta vez. La sesión sigue, pero sin ese material.",
         },
       });
     }
 
-    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
-
+    const client = getClaudeClient();
     let accumulated = "";
     let quotaCharged = false;
 
     try {
       const stream = client.messages.stream(
-        {
-          model: "claude-sonnet-4-6",
-          max_tokens: 2048,
-          system: systemPrompt,
-          messages,
-        },
+        { model: COACH_MODEL, max_tokens: MAX_TOKENS, system, messages },
         { signal },
       );
 
       for await (const event of stream) {
-        if (
-          event.type === "content_block_delta" &&
-          event.delta.type === "text_delta"
-        ) {
-          // First token confirms Anthropic accepted the call → charge quota
-          // exactly once. If the stream errors before this point, the user's
-          // daily limit is not affected.
-          if (!quotaCharged) {
-            quotaCharged = true;
-            const { current } = await incrementRateLimit(db, user.id);
-            if (current >= RATE_LIMIT_WARN_AT && current < RATE_LIMIT_DAILY) {
-              push({
-                event: "warning",
-                data: {
-                  message: `Llevas ${current} de ${RATE_LIMIT_DAILY} mensajes hoy. Te quedan ${RATE_LIMIT_DAILY - current}.`,
-                },
-              });
-            }
+        if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
+        if (!quotaCharged) {
+          quotaCharged = true;
+          const { current } = await incrementRateLimit(db, user.id);
+          if (current >= RATE_LIMIT_WARN_AT && current < RATE_LIMIT_DAILY) {
+            push({
+              event: "warning",
+              data: {
+                message: `Llevas ${current} de ${RATE_LIMIT_DAILY} mensajes hoy. Te quedan ${RATE_LIMIT_DAILY - current}.`,
+              },
+            });
           }
-          accumulated += event.delta.text;
-          push({ event: "text-delta", data: { chunk: event.delta.text } });
         }
+        accumulated += event.delta.text;
+        push({ event: "text-delta", data: { chunk: event.delta.text } });
       }
 
-      const payload = extractJsonPayload<TurnPayload>(accumulated);
-      const displayText = payload ? stripJsonBlock(accumulated) : accumulated;
+      let payload = validatePayloadForEngine(
+        session.engine,
+        extractJsonPayload<TurnPayload>(accumulated),
+      );
 
-      // Compute the assistant index from the live DB state, not from the
-      // priorTurns snapshot — same reason as the userTurn above.
-      const assistantTurnIndex = await getNextTurnIndex(db, sessionId);
+      // La pantalla se dibuja con el bloque estructurado. Si llegó roto o no
+      // llegó, se pide solo ese bloque una vez antes de darse por vencido.
+      if (!payload && needsPayload(session.engine, history)) {
+        const repaired = await client.messages.create(
+          {
+            model: COACH_MODEL,
+            max_tokens: MAX_TOKENS,
+            system,
+            messages: [
+              ...messages,
+              { role: "assistant", content: accumulated.trim() || "(respuesta vacía)" },
+              { role: "user", content: buildPayloadRepairRequest(session.engine) },
+            ],
+          },
+          { signal },
+        );
+        payload = validatePayloadForEngine(
+          session.engine,
+          extractJsonPayload<TurnPayload>(readText(repaired)),
+        );
+      }
+
+      const displayText = stripJsonBlock(accumulated);
+      if (!payload && !displayText) {
+        throw new UserFacingError("La respuesta de Nova llegó vacía. Intenta de nuevo.");
+      }
+
       const assistantTurn = await appendTurn(db, {
         session_id: sessionId,
         role: "assistant",
         content: displayText,
         payload,
-        turn_index: assistantTurnIndex,
+        turn_index: await getNextTurnIndex(db, sessionId),
       });
 
-      if (payload) {
-        push({ event: "payload", data: payload });
-      } else if (/```json/.test(accumulated)) {
-        push({
-          event: "warning",
-          data: { message: "El modelo intentó devolver un payload pero el JSON no es válido." },
-        });
-      }
-
+      if (payload) push({ event: "payload", data: payload });
       push({ event: "done", data: { turn: assistantTurn } });
       close();
     } catch (err) {
-      // If the client disconnected (navigated away, closed tab, etc.) we
-      // got here via the AbortController — don't persist a partial turn
-      // and don't surface an "error" event to a client that's already gone.
+      // El usuario se fue: no queda nadie a quien avisar. Al volver, la
+      // pantalla pide de nuevo la respuesta que quedó pendiente.
       if (signal.aborted) {
         close();
         return;
       }
-
-      // Real failure (Anthropic API error, network, etc.). Persist whatever
-      // we accumulated so the conversation isn't a black hole, but log it —
-      // silent .catch() was hiding real DB issues from us.
-      if (accumulated) {
-        try {
-          const recoveryIndex = await getNextTurnIndex(db, sessionId);
-          await appendTurn(db, {
-            session_id: sessionId,
-            role: "assistant",
-            content: accumulated,
-            payload: null,
-            turn_index: recoveryIndex,
-          });
-        } catch (persistErr) {
-          console.error("[message] persist-on-error failed", {
-            sessionId,
-            userId: user.id,
-            persistErr,
-          });
-          push({
-            event: "warning",
-            data: {
-              message:
-                "No se pudo guardar la respuesta parcial. Recarga la sesión.",
-            },
-          });
-        }
-      }
-      console.error("[message] stream failed", {
-        sessionId,
-        userId: user.id,
-        err,
-      });
-      push({
-        event: "error",
-        data: { message: err instanceof Error ? err.message : "AI stream error" },
-      });
+      // Una respuesta a medias no se guarda: rompería la pantalla del método.
+      // El mensaje del usuario ya está a salvo y «Reintentar» lo reutiliza.
+      console.error("[message] falló la respuesta de Nova", { sessionId, err });
+      push({ event: "error", data: { message: friendlyAIError(err) } });
       close();
     }
   });

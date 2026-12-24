@@ -1,80 +1,188 @@
-import type { EngineContext, LearningEngine, SparkSessionTurn } from '../types';
-import { ENGINE_LABELS } from '../engines';
+import type {
+  DetectedCard,
+  DetectedError,
+  EngineContext,
+  ErrorType,
+  LearningEngine,
+  SessionEvaluation,
+  SparkSessionTurn,
+} from '../types';
+import { ENGINE_LABELS } from '../engines/catalog';
 
-// ── Session Evaluator Prompt ─────────────────────────────────
-// Called after the user finalizes a session. Receives the entire
-// conversation and produces a strict ScorePayload JSON used by
-// SM-2 to update mastery_states.
+// ── Evaluación final de una sesión ───────────────────────────
+// Lee la sesión completa y deja tres cosas: una nota con su porqué, los
+// huecos detectados (página Errores) y las tarjetas que los trabajan
+// (Repaso). Así cada sesión, con cualquier método, alimenta lo que sigue.
 
 export function buildEvaluatorPrompt(
   engine: LearningEngine,
   ctx: EngineContext,
   turns: SparkSessionTurn[]
 ): { system: string; user: string } {
-  const topicTitles = ctx.topics.map((t) => t.title).join(', ');
+  const topicTitles = ctx.topics.map((t) => `«${t.title}»`).join(', ');
+  const openErrors = ctx.error_patterns.filter((e) => !e.is_resolved);
 
   const system = `Eres un evaluador objetivo de sesiones de aprendizaje activo.
 
-Acabas de presenciar una sesión del motor "${ENGINE_LABELS[engine]}" sobre el/los tema(s): ${topicTitles}.
+Acabas de leer una sesión de "${ENGINE_LABELS[engine]}" sobre: ${topicTitles}.
 
-Tu única tarea es producir un ScorePayload JSON evaluando el desempeño del estudiante. NO conversas, NO felicitas, NO añades texto fuera del bloque JSON.
+Tu tarea es evaluar al estudiante y dejar preparado su repaso. NO conversas ni añades texto fuera del bloque JSON.
 
-Criterios de evaluación específicos para "${engine}":
+# QUÉ EVALUAR
+
 ${EVAL_CRITERIA[engine]}
 
-Reglas:
-- score: 0–100. Sé exigente. La media (50–60) representa "comprensión funcional pero superficial". 90+ se reserva a respuestas que demuestran maestría aplicada.
-- breakdown: 3 a 5 criterios con valores numéricos 0–100 que justifiquen el score global.
-- feedback: 2 a 4 oraciones, en segunda persona ("tú"), directas, sin condescendencia. Señala exactamente qué construyó memoria duradera y qué hueco quedó.
+- Evalúa solo lo que escribió el estudiante, no lo que dijo Nova.
+- Sé exigente y justo: 50–60 es comprensión funcional pero superficial; 90 o más, dominio demostrado.
+- Una sesión corta puede tener buena nota si lo que respondió es bueno.
+- Pedir una pista o conceder un punto con honestidad no resta.
 
-Responde EXCLUSIVAMENTE con este formato:
+# QUÉ DEVOLVER
+
+- **score**: entero de 0 a 100.
+- **breakdown**: de 3 a 4 criterios con su valor entero de 0 a 100.
+- **feedback**: 2 a 4 oraciones en segunda persona («tú»), directas y concretas: qué quedó firme, qué hueco sigue abierto y qué hacer con él.
+- **errors**: de 0 a 3 huecos con evidencia en lo que escribió. \`description\` en tercera persona y en menos de 110 caracteres («Confunde la causa con el efecto en…»). \`example\` cita o resume lo que dijo. Si no hubo errores, lista vacía.
+  Tipos: conceptual (entendió mal una idea), causal (falla el porqué), factual (dato equivocado), application (no supo usarlo), omission (dejó fuera algo esencial).
+- **cards**: exactamente 3 tarjetas sobre lo que más le costó. La pregunta se entiende sola, sin haber visto la sesión; la respuesta cabe en 1 a 3 oraciones.
+${ctx.topics.length > 1 ? '- En cada error y tarjeta, **topic** es el título exacto del tema al que pertenece.' : '- **topic** va siempre en null.'}
+${openErrors.length ? `- **overcome**: números de estos errores anteriores que el estudiante demostró haber superado en esta sesión. Solo con evidencia clara.\n${openErrors.map((e, i) => `  ${i + 1}. ${e.description}`).join('\n')}` : '- **overcome** va siempre como lista vacía.'}
+
+Todo en español neutral con «tú», sin voseo ni emojis.
+
+Responde EXCLUSIVAMENTE con este bloque:
 
 \`\`\`json
 {
   "type": "score",
-  "score": 0-100,
-  "breakdown": [
-    { "criterion": "Nombre del criterio", "value": 0-100 }
-  ],
-  "feedback": "Texto en 2-4 oraciones."
+  "score": 68,
+  "breakdown": [{ "criterion": "Nombre del criterio", "value": 70 }],
+  "feedback": "Dos a cuatro oraciones.",
+  "errors": [{ "type": "conceptual", "description": "Qué confunde", "example": "Lo que dijo", "topic": null }],
+  "cards": [{ "front": "Pregunta", "back": "Respuesta", "hint": null, "topic": null }],
+  "overcome": []
 }
 \`\`\``;
 
   const transcript = turns
-    .map((t) => `[${t.role === 'assistant' ? 'Spark' : 'Estudiante'}]\n${t.content}`)
+    .filter((t) => t.payload?.type !== 'score')
+    .map(renderTurn)
     .join('\n\n---\n\n');
 
-  const user = `Transcripción completa de la sesión:\n\n${transcript}\n\n---\n\nEvalúa.`;
+  return { system, user: `Sesión completa:\n\n${transcript}\n\n---\n\nEvalúa al estudiante.` };
+}
 
-  return { system, user };
+// Las preguntas, objeciones y errores plantados viven en el payload, no en
+// el texto: sin él, el evaluador leería respuestas sin saber a qué responden.
+function renderTurn(turn: SparkSessionTurn): string {
+  if (turn.role === 'user') return `[Estudiante]\n${turn.content}`;
+  const detail = turn.payload ? `\nDatos del turno: ${JSON.stringify(turn.payload)}` : '';
+  return `[Nova]\n${turn.content}${detail}`;
 }
 
 const EVAL_CRITERIA: Record<LearningEngine, string> = {
-  socratic: `1. Profundidad: ¿el estudiante llegó a una explicación que ningún apunte le habría dado tal cual?
-2. Resistencia al "no sé": ¿persistió cuando la pregunta era difícil, o se rindió?
-3. Construcción propia: ¿elaboró conexiones nuevas o solo recitó definiciones?`,
+  socratic: `1. Profundidad: ¿pasó del dato al porqué, y del porqué a sus límites?
+2. Persistencia: ¿lo intentó cuando la pregunta era difícil?
+3. Construcción propia: ¿elaboró ideas suyas o recitó definiciones?`,
 
-  debugger: `1. Detección: ¿identificó cuántos errores y cuáles?
-2. Diagnóstico: ¿explicó por qué eran errores conceptuales (no solo gramaticales)?
-3. Corrección: ¿propuso versiones correctas con razonamiento?`,
+  debugger: `1. Detección: ¿cuántos de los errores plantados encontró? (compáralos con «Datos del turno»)
+2. Diagnóstico: ¿explicó por qué eran errores?
+3. Precisión: ¿evitó marcar como error lo que estaba bien?`,
 
-  devils_advocate: `1. Solidez del argumento: ¿defendió la postura con razones, no con repeticiones?
-2. Manejo del ataque: ¿respondió las objeciones reales del adversario?
-3. Honestidad intelectual: ¿reconoció cuando un contraargumento era fuerte?`,
+  devils_advocate: `1. Solidez: ¿defendió con razones y evidencia, no con repeticiones?
+2. Manejo de la objeción: ¿respondió a lo que se le planteó?
+3. Honestidad intelectual: ¿reconoció lo que era cierto en la objeción?`,
 
-  bridge_builder: `1. Conexiones no obvias: ¿propuso puentes que no estaban en el material original?
-2. Justificación: ¿explicó la mecánica de la analogía o se quedó en lo superficial?
-3. Bidireccionalidad: ¿la conexión enriquece ambos campos o solo uno?`,
+  bridge_builder: `1. Criterio: ¿distinguió las conexiones reales de las forzadas?
+2. Justificación: ¿explicó el mecanismo o se quedó en la superficie?
+3. Aporte propio: ¿extendió o corrigió alguna conexión con algo suyo?`,
 
-  roleplay: `1. Aplicación bajo presión: ¿usó conceptos en respuestas operativas, no teóricas?
-2. Adaptación al personaje: ¿respondió al tono y constraints del escenario?
-3. Decisión: ¿tomó posiciones concretas en momentos de tensión?`,
+  roleplay: `1. Aplicación: ¿usó los conceptos del tema para decidir, no solo los nombró?
+2. Lectura de la situación: ¿respondió a lo que necesitaba la otra persona?
+3. Decisión: ¿tomó una posición concreta y la defendió?`,
 
-  feynman: `1. Simplicidad de lenguaje: ¿evitó completamente tecnicismos y jerga compleja?
-2. Uso de analogías: ¿creó metáforas y comparaciones cotidianas adecuadas para un niño?
-3. Comprensión del núcleo: ¿demostró entender la esencia del tema al lograr reducirlo a lo esencial?`,
+  feynman: `1. Sencillez: ¿lo explicó sin tecnicismos o aclarando los que usó?
+2. Ejemplos: ¿usó comparaciones cotidianas que ayudan a entender?
+3. Exactitud: ¿lo que explicó es correcto y toca lo esencial?`,
 
-  // Test engines use /api/tests/submit, not this evaluator
+  // Las pruebas se corrigen en /api/tests/submit.
   test_alternativas: '',
   test_desarrollo: '',
 };
+
+// ── Lectura de la respuesta ──────────────────────────────────
+
+const ERROR_TYPES: ErrorType[] = ['conceptual', 'causal', 'factual', 'application', 'omission'];
+const MAX_ERRORS = 3;
+const MAX_CARDS = 5;
+
+function text(value: unknown, max: number): string {
+  if (typeof value !== 'string') return '';
+  const clean = value.trim();
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
+}
+
+function percent(value: unknown): number | null {
+  const n = typeof value === 'string' ? Number(value) : value;
+  if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+const records = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value)
+    ? value.filter((v): v is Record<string, unknown> => typeof v === 'object' && v !== null)
+    : [];
+
+/**
+ * Convierte lo que devolvió el evaluador en datos seguros de guardar.
+ * Devuelve null si no hay una nota utilizable; lo demás se limpia o se
+ * descarta sin tumbar la evaluación.
+ */
+export function parseEvaluation(raw: unknown): SessionEvaluation | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const data = raw as Record<string, unknown>;
+  const score = percent(data.score);
+  const feedback = text(data.feedback, 1200);
+  if (score === null || !feedback) return null;
+
+  const breakdown = records(data.breakdown).flatMap((item) => {
+    const criterion = text(item.criterion, 60);
+    const value = percent(item.value);
+    return criterion && value !== null ? [{ criterion, value }] : [];
+  });
+
+  const errors: DetectedError[] = records(data.errors).flatMap((item) => {
+    const description = text(item.description, 200);
+    if (!description) return [];
+    const type = ERROR_TYPES.find((t) => t === item.type) ?? 'conceptual';
+    return [{
+      type,
+      description,
+      example: text(item.example, 400) || null,
+      topic: text(item.topic, 200) || null,
+    }];
+  });
+
+  const cards: DetectedCard[] = records(data.cards).flatMap((item) => {
+    const front = text(item.front, 400);
+    const back = text(item.back, 900);
+    if (!front || !back) return [];
+    return [{
+      front,
+      back,
+      hint: text(item.hint, 200) || null,
+      topic: text(item.topic, 200) || null,
+    }];
+  });
+
+  const overcome = (Array.isArray(data.overcome) ? data.overcome : []).filter(
+    (n): n is number => typeof n === 'number' && Number.isInteger(n) && n > 0,
+  );
+
+  return {
+    score: { type: 'score', score, breakdown, feedback },
+    errors: errors.slice(0, MAX_ERRORS),
+    cards: cards.slice(0, MAX_CARDS),
+    overcome,
+  };
+}

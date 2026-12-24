@@ -2,108 +2,87 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  Home,
-  BookMarked,
-  AlertCircle,
-  Activity,
-  ClipboardList,
-  History,
-  User,
-  LogOut,
-  ExternalLink,
-} from "lucide-react";
+import { ExternalLink, LogOut, User, Zap } from "lucide-react";
+
 import { cn } from "@/lib/utils/cn";
 import { isAnonymousUser, useSparkAuth } from "@/lib/auth/session";
 import { BrandOrb } from "@/components/brand/BrandOrb";
 import { NovaMark } from "@/components/nova/NovaMark";
 import { useNovaAsk } from "@/components/nova/NovaAskProvider";
-import { useNovaContext } from "@/lib/nova/context";
 import { KAIROS_URL, FOCUS_IOS_URL } from "@/lib/spark/ecosystem";
 import { IOSFocusBanner } from "@/components/layout/IOSFocusBanner";
 
-const NAV: { href: string; label: string; icon: typeof Home }[] = [
-  { href: "/dashboard", label: "Hoy", icon: Home },
-  { href: "/topics", label: "Temas", icon: BookMarked },
-  { href: "/mastery", label: "Mapa", icon: Activity },
-  { href: "/tests/new", label: "Pruebas", icon: ClipboardList },
-  { href: "/sessions", label: "Sesiones", icon: History },
-  { href: "/errors", label: "Errores", icon: AlertCircle },
-];
+import { isActiveSection, SIDEBAR_NAV, TRAIN_HREF } from "./navigation";
 
 export function Sidebar() {
   const pathname = usePathname();
   const { signOut, user } = useSparkAuth();
   const guest = isAnonymousUser(user);
   const ask = useNovaAsk();
-  const ctx = useNovaContext();
 
   return (
-    <aside className="w-[244px] shrink-0 hidden md:flex flex-col border-r border-black/[0.04] bg-surface-subtle/60 backdrop-blur-xl">
+    <aside className="scrollbar-thin sticky top-0 hidden h-screen w-[244px] shrink-0 flex-col overflow-y-auto border-r border-black/[0.04] bg-surface-subtle/60 md:flex">
       {/* Brand header */}
       <div className="px-5 h-[68px] flex items-center gap-3">
         <BrandOrb size="sm" />
         <div className="min-w-0">
-          <div className="text-[15px] font-medium tracking-tight leading-none text-ink">
+          <div className="text-[16px] font-semibold tracking-tight leading-none text-ink">
             Spark
           </div>
-          <div className="text-[10.5px] text-ink-tertiary mt-1 leading-none font-medium tracking-tight">
+          <div className="text-[11px] text-ink-tertiary mt-1 leading-none font-medium tracking-tight">
             Focus OS
           </div>
         </div>
       </div>
 
-      {/* Nova — entrada principal (más compacta, menos visualmente dominante) */}
-      <div className="px-3 pt-1 pb-4">
+      {/* Entrenar: lo que se viene a hacer aquí */}
+      <div className="flex flex-col gap-2 px-3 pb-4 pt-1">
+        <Link
+          href={TRAIN_HREF}
+          aria-current={pathname === TRAIN_HREF ? "page" : undefined}
+          className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-gradient-spark text-[15px] font-semibold text-white shadow-[0_6px_20px_rgba(217,84,30,0.28)] transition-all duration-200 hover:-translate-y-px hover:shadow-[0_10px_26px_rgba(217,84,30,0.34)] active:scale-[0.985]"
+        >
+          <Zap className="h-4 w-4" strokeWidth={1.5} fill="currentColor" />
+          Entrenar
+        </Link>
         <button
           type="button"
           onClick={ask.open}
-          title="Pregúntale a Nova · N"
-          className="w-full group relative overflow-hidden flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-white transition-all duration-200 shadow-[0_3px_14px_var(--color-nova-glow)] hover:shadow-[0_5px_20px_var(--color-nova-glow)] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nova/50"
-          style={{ background: "var(--gradient-nova)" }}
+          className="group flex h-11 items-center gap-2.5 rounded-2xl border border-nova/20 bg-white/80 px-3 text-left text-[13px] font-medium text-ink transition-colors hover:border-nova/40 hover:bg-white"
         >
-          <span className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 rounded-xl" />
-          <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/22 backdrop-blur-sm">
-            <NovaMark size={14} variant="filled" />
-          </span>
-          <span className="relative flex flex-col text-left min-w-0 flex-1">
-            <span className="text-[12.5px] font-medium leading-tight">Pregúntale a Nova</span>
-            <span className="text-[10px] leading-tight opacity-80 truncate mt-0.5">
-              {ctx.scopeLabel}
-            </span>
-          </span>
-          <kbd className="relative shrink-0 rounded-md border border-white/25 bg-white/12 px-1.5 py-0.5 text-[9px] font-medium opacity-85">
+          <NovaMark size={16} />
+          <span className="flex-1">Pregúntale a Nova</span>
+          <kbd className="rounded-md border border-black/[0.08] bg-surface-subtle px-1.5 py-0.5 font-sans text-[11px] text-ink-tertiary">
             N
           </kbd>
         </button>
       </div>
 
-      {/* Nav — rounded-xl en lugar de rounded-full, active state suave */}
-      <nav className="flex-1 px-3 py-1 flex flex-col gap-0.5">
-        {NAV.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(item.href + "/");
-          const Icon = item.icon;
+      <nav aria-label="Secciones" className="flex flex-1 flex-col gap-1 px-3 py-1">
+        {SIDEBAR_NAV.map((item) => {
+          const active = isActiveSection(item, pathname);
           return (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "group relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] transition-all duration-150",
+                "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] transition-all duration-150",
                 active
-                  ? "bg-white text-ink shadow-soft font-medium"
-                  : "text-ink-secondary hover:text-ink hover:bg-white/60 font-normal"
+                  ? "bg-white font-semibold text-ink shadow-soft"
+                  : "text-ink-secondary hover:bg-white/60 hover:text-ink",
               )}
             >
               {active && (
                 <span
-                  className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r bg-spark"
                   aria-hidden
+                  className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r bg-spark"
                 />
               )}
-              <Icon
+              <item.Icon
                 className={cn(
-                  "w-[16px] h-[16px] shrink-0 transition-colors",
-                  active ? "text-spark" : "text-ink-tertiary group-hover:text-ink-secondary"
+                  "h-[17px] w-[17px] shrink-0 transition-colors",
+                  active ? "text-spark-deep" : "text-ink-tertiary group-hover:text-ink-secondary",
                 )}
                 strokeWidth={1.5}
               />
@@ -117,7 +96,7 @@ export function Sidebar() {
 
       {/* Ecosystem footer */}
       <div className="px-3 pb-3 mt-2">
-        <div className="text-[10px] font-medium text-ink-tertiary mb-1.5 px-2 tracking-tight">
+        <div className="text-[11px] font-medium text-ink-tertiary mb-1.5 px-2 tracking-tight">
           Familia
         </div>
         <div className="flex flex-col gap-0.5">
@@ -129,16 +108,16 @@ export function Sidebar() {
       {/* Guest mode banner */}
       {guest && (
         <div className="mx-3 mb-2 rounded-xl border border-spark/25 bg-spark-soft p-3">
-          <p className="text-[11.5px] font-medium text-ink leading-snug">
+          <p className="text-[12px] font-semibold text-ink leading-snug">
             Modo invitado
           </p>
-          <p className="mt-1 text-[10.5px] leading-snug text-ink-secondary">
-            Tu progreso se guarda. {" "}
+          <p className="mt-1 text-[12px] leading-snug text-ink-secondary">
+            Tu progreso vive solo en este navegador.{" "}
             <Link
               href="/login"
-              className="font-medium text-spark hover:underline underline-offset-2"
+              className="font-semibold text-spark-deep hover:underline underline-offset-2"
             >
-              Crear cuenta
+              Crea una cuenta
             </Link>{" "}
             para no perderlo.
           </p>
@@ -150,7 +129,7 @@ export function Sidebar() {
         <Link
           href="/cuenta"
           className={cn(
-            "flex items-center gap-3 px-3 py-2 rounded-xl text-[12.5px] transition-colors",
+            "flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] transition-colors",
             pathname === "/cuenta"
               ? "bg-white text-ink shadow-soft font-medium"
               : "text-ink-secondary hover:text-ink hover:bg-white/60"
@@ -163,7 +142,7 @@ export function Sidebar() {
         </Link>
         <button
           onClick={signOut}
-          className="flex items-center gap-3 px-3 py-2 rounded-xl text-[12.5px] text-ink-tertiary hover:text-ink-secondary hover:bg-white/60 transition-colors w-full"
+          className="flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] text-ink-tertiary hover:text-ink-secondary hover:bg-white/60 transition-colors w-full"
         >
           <LogOut className="w-4 h-4 shrink-0" strokeWidth={1.5} />
           {guest ? "Salir" : "Cerrar sesión"}
@@ -189,7 +168,7 @@ function EcosystemLink({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] transition-colors hover:bg-white/60"
+      className="group flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] transition-colors hover:bg-white/60"
     >
       <span
         className="h-1.5 w-1.5 shrink-0 rounded-full"
@@ -198,7 +177,7 @@ function EcosystemLink({
       <span className="font-medium text-ink-secondary group-hover:text-ink">
         {label}
       </span>
-      <span className="text-ink-tertiary text-[10px] flex-1 truncate">
+      <span className="text-ink-tertiary text-[11px] flex-1 truncate">
         {sub}
       </span>
       <ExternalLink className="h-2.5 w-2.5 text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100" />

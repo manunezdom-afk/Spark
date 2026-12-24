@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 import { cn } from "@/lib/utils/cn";
 
 export function NovaMark({
@@ -9,9 +11,12 @@ export function NovaMark({
   className?: string;
   variant?: "outline" | "filled" | "gradient";
 }) {
+  // Un id por copia: si todas comparten uno y la primera está en un menú
+  // oculto (la barra lateral en el teléfono), las demás salen sin color.
+  const gradientId = `nova-${useId().replace(/:/g, "")}`;
   const fill =
     variant === "gradient"
-      ? "url(#nova-spark)"
+      ? `url(#${gradientId})`
       : variant === "filled"
         ? "currentColor"
         : "none";
@@ -29,7 +34,7 @@ export function NovaMark({
     >
       {variant === "gradient" && (
         <defs>
-          <linearGradient id="nova-spark" x1="0" y1="0" x2="16" y2="16" gradientUnits="userSpaceOnUse">
+          <linearGradient id={gradientId} x1="0" y1="0" x2="16" y2="16" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#8B5CF6" />
             <stop offset="55%" stopColor="#D946EF" />
             <stop offset="100%" stopColor="#FF8A4C" />

@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 
+import { FAST_MODEL, friendlyAIError, getClaudeClient, readText } from "@/lib/ai/claude";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   getTopic,
   getMasteryStates,
-  checkAndIncrementRateLimit,
+  checkRateLimit,
+  getErrorPatterns,
+  incrementRateLimit,
 } from "@/lib/spark/queries";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 
@@ -39,7 +41,7 @@ Reglas:
 Revisa el material y la maestría del usuario, y devuelve:
 - 2 a 4 puntos donde el usuario probablemente tenga huecos (basado en el material y/o errores conocidos).
 - Para cada punto, una pregunta concreta que ataque ese hueco.
-- Cierra con qué método de Spark conviene usar (Preguntas guiadas / Cazar errores / Defender postura / Conectar temas / Caso real / Prueba de alternativas / Prueba de desarrollo).
+- Cierra con qué método de Spark conviene usar (Preguntas guiadas / Cazar errores / Defender postura / Conectar temas / Caso real / Método Feynman / Prueba).
 
 Español neutro con "tú". Sin emojis. Sin enumeración numerada larga.`,
 };
@@ -63,7 +65,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "topicId requerido." }, { status: 400 });
   }
 
-  const rate = await checkAndIncrementRateLimit(db, user.id);
+  const rate = await checkRateLimit(db, user.id);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Llegaste al límite diario de IA." },
@@ -76,7 +78,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Tema no encontrado." }, { status: 404 });
   }
 
-  const mastery = await getMasteryStates(db, user.id, [topic.id]);
+  const [mastery, errors] = await Promise.all([
+    getMasteryStates(db, user.id, [topic.id]),
+    getErrorPatterns(db, user.id, [topic.id]),
+  ]);
   const m = mastery[0];
 
   const lines: string[] = [
@@ -86,6 +91,9 @@ export async function POST(req: Request) {
     m
       ? `Maestría actual: ${m.mastery_score}% — sesiones ${m.total_sessions}, errores ${m.total_errors}.`
       : "Aún no hay sesiones registradas para este tema.",
+    errors.length
+      ? `Errores que se repiten: ${errors.map((e) => e.description).join("; ")}`
+      : "",
   ].filter(Boolean);
 
   if (topic.source_note_ids?.length) {
@@ -97,22 +105,21 @@ export async function POST(req: Request) {
   const system = SYSTEMS[mode];
 
   try {
-    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
-    const response = await client.messages.create({
-      model: "claude-haiku-4-5-20251001",
-      max_tokens: 800,
+    const response = await getClaudeClient().messages.create({
+      model: FAST_MODEL,
+      max_tokens: 900,
       system,
       messages: [{ role: "user", content: userMessage }],
     });
 
-    const block = response.content.find((c) => c.type === "text");
-    const text = block && block.type === "text" ? block.text.trim() : "";
+    await incrementRateLimit(db, user.id);
+    const text = readText(response);
 
     return NextResponse.json({ answer: text, mode });
   } catch (err) {
     console.error("[nova/summarize]", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Error generando respuesta." },
+      { error: friendlyAIError(err) },
       { status: 502 },
     );
   }

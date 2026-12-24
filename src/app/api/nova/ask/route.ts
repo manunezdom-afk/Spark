@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 
+import { FAST_MODEL, friendlyAIError, getClaudeClient, readText } from "@/lib/ai/claude";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   getUserContext,
@@ -12,7 +12,8 @@ import {
   getDaysToNearestDeadline,
   getErrorPatterns,
   getSessions,
-  checkAndIncrementRateLimit,
+  checkRateLimit,
+  incrementRateLimit,
 } from "@/lib/spark/queries";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 import { NOVA_HELP_SYSTEM } from "@/lib/nova/system-prompts";
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "La pregunta es requerida." }, { status: 400 });
   }
 
-  const rate = await checkAndIncrementRateLimit(db, user.id);
+  const rate = await checkRateLimit(db, user.id);
   if (!rate.allowed) {
     return NextResponse.json(
       { error: "Llegaste al límite diario de IA. Vuelve mañana." },
@@ -179,12 +180,11 @@ export async function POST(req: Request) {
     .join("\n");
 
   try {
-    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! });
-    const message = await client.messages.create({
-      model: "claude-haiku-4-5-20251001",
+    const message = await getClaudeClient().messages.create({
+      model: FAST_MODEL,
       max_tokens: 700,
-      // Aprovechamos el prompt cache: el system prompt es estático y largo,
-      // así que se cachea entre llamadas y reduce latencia/costo.
+      // El texto de ayuda es largo y siempre igual: en caché cuesta menos y
+      // responde antes.
       system: [
         {
           type: "text",
@@ -194,27 +194,13 @@ export async function POST(req: Request) {
       ],
       messages: [{ role: "user", content: userMessage }],
     });
+    await incrementRateLimit(db, user.id);
 
-    const text =
-      message.content[0]?.type === "text" ? message.content[0].text : "";
-
-    return NextResponse.json({ answer: text.trim() });
+    const answer = readText(message);
+    if (!answer) throw new Error("respuesta vacía");
+    return NextResponse.json({ answer });
   } catch (err) {
     console.error("[nova/ask]", err);
-    const message =
-      err instanceof Error ? err.message : "No pude conectar con el modelo.";
-    if (/api[_ ]?key|ANTHROPIC_API_KEY/i.test(message)) {
-      return NextResponse.json(
-        {
-          error:
-            "Falta la variable ANTHROPIC_API_KEY en el servidor. Revisa tu .env.local.",
-        },
-        { status: 500 },
-      );
-    }
-    return NextResponse.json(
-      { error: "Nova no pudo responder. Intenta de nuevo en unos segundos." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: friendlyAIError(err) }, { status: 502 });
   }
 }

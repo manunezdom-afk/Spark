@@ -31,7 +31,8 @@ export interface WeeklyStatsPayload {
 export async function computeWeeklyStats(
   db: Client,
   userId: string,
-  now: Date = new Date()
+  timeZone?: string,
+  now: Date = new Date(),
 ): Promise<WeeklyStatsPayload> {
   // 84 días (12 semanas) de ventana — cubre heatmap + racha + esta semana.
   const sessions = await getCompletedSessionsLast(db, userId, 84);
@@ -39,13 +40,13 @@ export async function computeWeeklyStats(
   const turnCounts = await getTurnCountsByCompletedSessions(db, sessionIds);
   const masteryStates = await getAllMastery(db, userId);
 
-  const streak = computeStreak(sessions, now);
-  const sessions_this_week = countSessionsInLastDays(sessions, 7, now);
+  const streak = computeStreak(sessions, now, timeZone);
+  const sessions_this_week = countSessionsInLastDays(sessions, 7, now, timeZone);
   const totalTurns = Array.from(turnCounts.values()).reduce((s, n) => s + n, 0);
   const total_minutes_estimate = estimateMinutes(totalTurns);
   const completed_count = sessions.length;
   const mastery_avg = avgMastery(masteryStates);
-  const heatmap = bucketByDay(sessions, 84, now);
+  const heatmap = bucketByDay(sessions, 84, now, timeZone);
 
   return {
     streak,

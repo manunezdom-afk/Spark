@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ENGINE_LABELS } from "@/modules/spark/engines";
+import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import type {
   SparkLearningSession,
   SparkTopic,

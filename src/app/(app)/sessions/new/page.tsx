@@ -34,7 +34,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { ENGINE_LABELS, ENGINE_TAGS } from "@/modules/spark/engines";
+import { ENGINE_LABELS, ENGINE_TAGS } from "@/modules/spark/engines/catalog";
 import { getEngineTheme, type EngineTheme } from "@/modules/spark/engines/themes";
 import { getMethodPersonality } from "@/modules/spark/engines/personalities";
 import { TopicMaterialPicker } from "@/components/topics/TopicMaterialPicker";

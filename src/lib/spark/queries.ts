@@ -11,6 +11,9 @@ import type {
   SparkErrorPattern,
 } from '@/modules/spark/types';
 
+import { findSimilarError } from '@/lib/spark/error-matching';
+import { daysUntil } from '@/lib/time/days';
+
 type Client = Awaited<ReturnType<typeof import('@/lib/supabase/server').getSupabaseServerClient>>;
 
 // ── User Context ─────────────────────────────────────────────
@@ -173,6 +176,13 @@ function isMissingColumnError(err: { message?: string; code?: string } | null): 
   return /could not find the .* column|column .* does not exist/i.test(err.message ?? '');
 }
 
+/** El método existe en la app, pero la base de datos todavía no lo acepta. */
+export class EngineNotEnabledError extends Error {
+  constructor() {
+    super('Este método todavía no está activado. Elige otro mientras tanto.');
+  }
+}
+
 export async function createSession(
   db: Client,
   session: Omit<SparkLearningSession, 'id' | 'created_at' | 'started_at' | 'ended_at'>
@@ -190,6 +200,8 @@ export async function createSession(
       .select()
       .single();
     if (!error) return data as SparkLearningSession;
+    // 23514: la base de datos aún no acepta este método (falta una migración).
+    if (error.code === '23514') throw new EngineNotEnabledError();
     if (!isMissingColumnError(error)) throw new Error(error.message);
     // Find which optional column the server complained about and drop it.
     const message = (error.message ?? '').toLowerCase();
@@ -260,14 +272,18 @@ export async function deleteSession(
   if (error) throw new Error(error.message);
 }
 
-export async function deleteAllSessions(
+/** Borra las sesiones del usuario. Con `status`, solo las de ese estado. */
+export async function deleteSessions(
   db: Client,
-  userId: string
+  userId: string,
+  status?: SparkLearningSession['status']
 ): Promise<number> {
-  const { error, count } = await db
+  let query = db
     .from('spark_learning_sessions')
     .delete({ count: 'exact' })
     .eq('user_id', userId);
+  if (status) query = query.eq('status', status);
+  const { error, count } = await query;
   if (error) throw new Error(error.message);
   return count ?? 0;
 }
@@ -338,43 +354,89 @@ export async function getErrorPatterns(
   return (data ?? []) as SparkErrorPattern[];
 }
 
-export async function incrementErrorPattern(
+/**
+ * Guarda los huecos detectados en una sesión o prueba. Si el usuario ya
+ * tenía uno parecido en el mismo tema, sube su frecuencia (y lo reabre si
+ * estaba superado) en vez de duplicarlo.
+ */
+export async function recordErrorPatterns(
   db: Client,
   userId: string,
-  topicId: string,
-  description: string,
-  errorType: SparkErrorPattern['error_type']
+  errors: {
+    topic_id: string | null;
+    error_type: SparkErrorPattern['error_type'];
+    description: string;
+    example: string | null;
+  }[]
 ): Promise<void> {
-  // Try to find existing pattern first
-  const { data: existing } = await db
+  if (!errors.length) return;
+  const { data } = await db
     .from('spark_error_patterns')
-    .select('id, frequency')
-    .eq('user_id', userId)
-    .eq('topic_id', topicId)
-    .eq('description', description)
-    .single();
+    .select('*')
+    .eq('user_id', userId);
+  const known = (data ?? []) as SparkErrorPattern[];
+  const now = new Date().toISOString();
 
-  if (existing) {
-    await db
-      .from('spark_error_patterns')
-      .update({ frequency: existing.frequency + 1, last_seen_at: new Date().toISOString() })
-      .eq('id', existing.id);
-  } else {
-    await db.from('spark_error_patterns').insert({
-      user_id: userId,
-      topic_id: topicId,
-      error_type: errorType,
-      description,
-      frequency: 1,
-    });
+  for (const item of errors) {
+    const match = findSimilarError(
+      item.description,
+      known.filter((k) => k.topic_id === item.topic_id)
+    );
+    const { error } = match
+      ? await db
+          .from('spark_error_patterns')
+          .update({
+            frequency: match.frequency + 1,
+            last_seen_at: now,
+            is_resolved: false,
+            example: item.example ?? match.example,
+          })
+          .eq('id', match.id)
+      : await db
+          .from('spark_error_patterns')
+          .insert({ user_id: userId, ...item, frequency: 1, last_seen_at: now });
+    if (error) throw new Error(error.message);
   }
+}
+
+export async function setErrorPatternResolved(
+  db: Client,
+  userId: string,
+  errorId: string,
+  resolved: boolean
+): Promise<boolean> {
+  const { data, error } = await db
+    .from('spark_error_patterns')
+    .update({ is_resolved: resolved })
+    .eq('id', errorId)
+    .eq('user_id', userId)
+    .select('id');
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
+export async function getResolvedErrorPatterns(
+  db: Client,
+  userId: string,
+  limit = 6
+): Promise<SparkErrorPattern[]> {
+  const { data } = await db
+    .from('spark_error_patterns')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('is_resolved', true)
+    .order('updated_at', { ascending: false })
+    .limit(limit);
+  return (data ?? []) as SparkErrorPattern[];
 }
 
 // ── Calendar (cross-schema read from Focus) ──────────────────
 
+/** Días de calendario hasta la próxima fecha crítica: 0 es hoy, null es ninguna. */
 export async function getDaysToNearestDeadline(
   db: Client,
-  userId: string
+  userId: string,
+  timeZone?: string
 ): Promise<number | null> {
   const { data } = await db
     .from('focus_calendar_events')
@@ -386,8 +448,7 @@ export async function getDaysToNearestDeadline(
     .limit(1);
 
   if (!data?.length) return null;
-  const diffMs = new Date(data[0].start_at).getTime() - Date.now();
-  return Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  return daysUntil(new Date(data[0].start_at), new Date(), timeZone);
 }
 
 // ── Flashcards ───────────────────────────────────────────────
@@ -418,12 +479,27 @@ export async function getFlashcard(
   return data as import('@/modules/spark/types').SparkFlashcard | null;
 }
 
+/** Guarda tarjetas nuevas y devuelve cuántas quedaron (omite las repetidas). */
 export async function insertFlashcards(
   db: Client,
   userId: string,
-  cards: { topic_id: string | null; session_id: string | null; front: string; back: string; hint?: string | null }[]
-): Promise<void> {
-  if (!cards.length) return;
+  incoming: { topic_id: string | null; session_id: string | null; front: string; back: string; hint?: string | null }[]
+): Promise<number> {
+  if (!incoming.length) return 0;
+  const { data: existing } = await db
+    .from('spark_flashcards')
+    .select('front')
+    .eq('user_id', userId);
+  const seen = new Set(
+    ((existing ?? []) as { front: string }[]).map((c) => c.front.trim().toLowerCase())
+  );
+  const cards = incoming.filter((c) => {
+    const key = c.front.trim().toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (!cards.length) return 0;
   const rows = cards.map((c) => ({
     user_id: userId,
     topic_id: c.topic_id,
@@ -434,6 +510,7 @@ export async function insertFlashcards(
   }));
   const { error } = await db.from('spark_flashcards').insert(rows);
   if (error) throw new Error(error.message);
+  return rows.length;
 }
 
 export async function updateFlashcardReview(

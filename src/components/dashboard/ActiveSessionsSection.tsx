@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Trash2, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import { ENGINE_LABELS } from "@/modules/spark/engines";
+import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
 import { formatRelativeTime } from "@/lib/spark/recommendation";
 import { hexToRgba } from "@/lib/utils/color";

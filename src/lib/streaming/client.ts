@@ -9,34 +9,35 @@ export type SSEHandlers = {
   error?: (data: { message: string }) => void;
 };
 
+const OFFLINE = "Sin conexión. Revisa tu internet e intenta de nuevo.";
+
 export async function postSSE(
   url: string,
   body: unknown,
   handlers: SSEHandlers,
   signal?: AbortSignal
 ): Promise<void> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "text/event-stream" },
-    body: JSON.stringify(body),
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "text/event-stream" },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch {
+    if (!signal?.aborted) handlers.error?.({ message: OFFLINE });
+    return;
+  }
 
   if (!response.ok) {
-    const text = await response.text();
-    let message = text;
-    try {
-      const parsed = JSON.parse(text);
-      message = parsed.error ?? text;
-    } catch {
-      /* keep raw text */
-    }
-    handlers.error?.({ message });
+    const parsed = (await response.json().catch(() => null)) as { error?: string } | null;
+    handlers.error?.({ message: parsed?.error ?? "Algo falló de nuestro lado. Intenta de nuevo." });
     return;
   }
 
   if (!response.body) {
-    handlers.error?.({ message: "Sin cuerpo en la respuesta" });
+    handlers.error?.({ message: "La respuesta llegó vacía. Intenta de nuevo." });
     return;
   }
 
@@ -64,14 +65,9 @@ export async function postSSE(
     // contains an event header. A bare data fragment without `event:` is
     // an interrupted event — pretend it never happened.
     if (buffer.includes("event:")) dispatchEvent(buffer, handlers);
-  } catch (err) {
+  } catch {
     if (userAborted()) return;
-    handlers.error?.({
-      message:
-        err instanceof Error
-          ? `Conexión interrumpida: ${err.message}`
-          : "Conexión interrumpida",
-    });
+    handlers.error?.({ message: "Se cortó la conexión mientras Nova respondía." });
   }
 }
 

@@ -12,7 +12,7 @@ import {
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
-import { ENGINE_LABELS } from "@/modules/spark/engines";
+import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
 import type {
   SparkLearningSession,

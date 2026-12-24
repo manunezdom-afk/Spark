@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { getSession, getSessionTurns, getTopicsByIds } from "@/lib/spark/queries";
+import { toPublicQuestions } from "@/lib/spark/test-grading";
 import { TestTaker } from "@/components/tests/TestTaker";
 
 import type { TestQuestionsPayload } from "@/modules/spark/types";
@@ -39,7 +40,7 @@ export default async function TakeTestPage({ params }: RouteParams) {
     <TestTaker
       sessionId={sessionId}
       testType={qPayload.test_type}
-      questions={qPayload.questions}
+      questions={toPublicQuestions(qPayload.questions)}
       topicTitles={topics.map((t) => t.title)}
     />
   );

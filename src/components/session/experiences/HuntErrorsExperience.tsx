@@ -1,56 +1,50 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  Bug,
-  Check,
-  Eye,
-  Loader2,
-  Sparkles,
-  Target,
-  X,
-} from "lucide-react";
+import { Check, ScanSearch, Send, X } from "lucide-react";
+
+import { cn } from "@/lib/utils/cn";
+import { hexToRgba } from "@/lib/utils/color";
+import { useDraft } from "@/lib/utils/use-draft";
+
 import { Button } from "@/components/ui/button";
-import { SessionShell } from "../SessionShell";
-import { PhaseHUD } from "./shared/PhaseHUD";
-import { NovaThinking, NovaCoachRibbon } from "./shared/NovaCoach";
-import { CompletionPanel } from "./shared/CompletionPanel";
-import { SessionLoadingShell } from "./shared/SessionLoadingShell";
-import { useSessionEngine } from "../useSessionEngine";
+import { Input } from "@/components/ui/input";
+import { RichText } from "@/components/ui/rich-text";
+
 import { getEngineTheme } from "@/modules/spark/engines/themes";
+import {
+  buildHuntReport,
+  gradeHunt,
+  parseHuntReport,
+  splitSentences,
+  type HuntMark,
+  type HuntResult,
+  type SentenceVerdict,
+} from "@/modules/spark/hunt";
+import { readHunt } from "@/modules/spark/progress";
 import type {
   DebuggerError,
-  DebuggerPayload,
   SparkLearningSession,
   SparkSessionTurn,
   SparkTopic,
 } from "@/modules/spark/types";
 
-const PHASES = ["Briefing", "Caza", "Veredicto"] as const;
+import { useSessionEngine } from "../useSessionEngine";
+import { ChallengeCard } from "./shared/ChallengeCard";
+import { MethodStage } from "./shared/MethodStage";
+import { PendingReply } from "./shared/PendingReply";
 
-type SentenceVerdict =
-  | { kind: "idle" } // before report
-  | { kind: "caught"; error: DebuggerError }
-  | { kind: "false_alarm" }
-  | { kind: "untouched" } // not marked, not an error
-  | { kind: "missed"; error: DebuggerError }; // not marked but planted
+const theme = getEngineTheme("debugger");
 
-/**
- * Cazar errores — pantalla de inspección forense.
- *
- * Mecánica:
- *  1. Briefing: Nova planta 3 errores en un texto coherente y emite
- *     payload `debugger` con la lista de errores correctos.
- *  2. Caza: el usuario clickea las oraciones que le parecen sospechosas.
- *     Lateral: cuaderno con motivo opcional por oración.
- *  3. Veredicto: cada oración marcada se evalúa contra `position_hint`:
- *       ✓ caught — la oración coincide con un error plantado
- *       ✗ false_alarm — marcó algo que no era error
- *       ⚠ missed — error plantado que no detectó (overlay sobre la oración)
- *     Precisión real = caught / (caught + false_alarm + missed).
- *
- * Sin chat. Sin "Nova escribió + tú escribiste". Cada acción es estructurada.
- */
+const SENTENCE_STYLES: Record<SentenceVerdict, string> = {
+  caught: "bg-emerald-100 text-emerald-900 decoration-emerald-600 underline underline-offset-4",
+  missed:
+    "bg-rose-100 text-rose-900 decoration-rose-500 underline decoration-dashed underline-offset-4",
+  false_alarm: "bg-amber-100 text-amber-900",
+  clean: "",
+};
+
+/** Cazar errores: marcar en el texto las oraciones equivocadas. */
 export function HuntErrorsExperience({
   session,
   topics,
@@ -61,786 +55,390 @@ export function HuntErrorsExperience({
   initialTurns: SparkSessionTurn[];
 }) {
   const engine = useSessionEngine({ session, initialTurns });
-  const theme = getEngineTheme(session.engine);
+  const { briefing, report, verdict } = readHunt(engine.turns);
+  const sentences = useMemo(
+    () => splitSentences(briefing?.text_with_errors ?? ""),
+    [briefing?.text_with_errors],
+  );
+  const errors = briefing?.errors ?? [];
+  const [draftMarks, setDraftMarks] = useDraftMarks(session.id);
+  const [sending, setSending] = useState(false);
 
-  const [marked, setMarked] = useState<Set<number>>(new Set());
-  const [reasonFor, setReasonFor] = useState<Record<number, string>>({});
+  // Una vez enviada, la revisión manda: así se ve igual al volver a entrar.
+  const marks = report ? parseHuntReport(report, sentences) : draftMarks;
+  const result = report ? gradeHunt(sentences, errors, marks) : null;
+  const busy = engine.status === "streaming" || sending;
 
-  const briefingPayload = useMemo<DebuggerPayload | null>(() => {
-    for (const t of engine.turns) {
-      if (t.role === "assistant" && t.payload?.type === "debugger") {
-        return t.payload;
-      }
-    }
-    return null;
-  }, [engine.turns]);
-
-  const sentences = useMemo(() => {
-    if (!briefingPayload?.text_with_errors) return [] as string[];
-    return splitIntoSentences(briefingPayload.text_with_errors);
-  }, [briefingPayload]);
-
-  const totalErrors = briefingPayload?.errors.length ?? 0;
-  const hasReport = engine.userTurnsCount > 0;
-
-  // ── Verdict matching ─────────────────────────────────────────
-  // For every sentence, determine its post-report verdict. New sessions
-  // ship `sentence_index` on each planted error — when present we use it
-  // as ground truth (deterministic). Old sessions only have
-  // `position_hint`, so we fall back to fuzzy matching by chunk overlap.
-  const verdicts = useMemo<SentenceVerdict[]>(() => {
-    if (!hasReport || !briefingPayload) {
-      return sentences.map(() => ({ kind: "idle" } as SentenceVerdict));
-    }
-    const errors = briefingPayload.errors;
-    const usedErrors = new Set<number>();
-
-    function locateError(
-      err: DebuggerError,
-      filter: (i: number) => boolean,
-    ): number {
-      // Prefer the deterministic index when Nova emits it.
-      if (
-        typeof err.sentence_index === "number" &&
-        err.sentence_index >= 0 &&
-        err.sentence_index < sentences.length &&
-        filter(err.sentence_index)
-      ) {
-        return err.sentence_index;
-      }
-      return sentences.findIndex(
-        (s, i) => filter(i) && sentenceMatchesError(s, err),
-      );
-    }
-
-    const result: SentenceVerdict[] = sentences.map((sentence, i) => {
-      if (marked.has(i)) {
-        // Find a planted error that lands on this sentence.
-        const matchedErr = errors.find((e) => {
-          if (usedErrors.has(e.id)) return false;
-          if (typeof e.sentence_index === "number") {
-            return e.sentence_index === i;
-          }
-          return sentenceMatchesError(sentence, e);
-        });
-        if (matchedErr) {
-          usedErrors.add(matchedErr.id);
-          return { kind: "caught", error: matchedErr };
-        }
-        return { kind: "false_alarm" };
-      }
-      return { kind: "untouched" };
-    });
-
-    // For each error not yet attributed to a marked sentence, find
-    // its likely sentence and mark it as "missed" so we can overlay
-    // the original text with a callout.
-    for (const err of errors) {
-      if (usedErrors.has(err.id)) continue;
-      const sIdx = locateError(err, (i) => result[i].kind === "untouched");
-      if (sIdx >= 0) {
-        result[sIdx] = { kind: "missed", error: err };
-        usedErrors.add(err.id);
-      }
-    }
-    return result;
-  }, [hasReport, briefingPayload, sentences, marked]);
-
-  const caughtCount = verdicts.filter((v) => v.kind === "caught").length;
-  const falseAlarmCount = verdicts.filter((v) => v.kind === "false_alarm").length;
-  const missedCount = verdicts.filter((v) => v.kind === "missed").length;
-  const orphanMissed = totalErrors - caughtCount - missedCount; // errors not located in any sentence
-  const totalMissed = missedCount + Math.max(0, orphanMissed);
-  const precisionDenominator = caughtCount + falseAlarmCount + totalMissed;
-  const precisionRaw = precisionDenominator
-    ? caughtCount / precisionDenominator
-    : 0;
-  const precisionPct = Math.round(precisionRaw * 100);
-
-  const phaseIdx = !briefingPayload ? 0 : !hasReport ? 1 : 2;
-  const meterValue = !hasReport
-    ? Math.min(0.5, marked.size > 0 ? 0.4 : 0.1)
-    : precisionRaw;
-
-  // Loading guard (después de TODOS los hooks): en Cazar errores la
-  // actividad real depende del payload `debugger` con el texto plantado.
-  // Hasta que llegue, no renderizamos el article del briefing.
-  const isInitialLoading =
-    engine.assistantTurnsCount === 0 &&
-    session.status === "active" &&
-    !engine.completionScore;
-  if (isInitialLoading) {
-    return (
-      <SessionLoadingShell
-        session={session}
-        topics={topics}
-      />
+  const toggle = (sentence: number) =>
+    setDraftMarks(
+      draftMarks.some((m) => m.sentence === sentence)
+        ? draftMarks.filter((m) => m.sentence !== sentence)
+        : [...draftMarks, { sentence, reason: "" }].sort((a, b) => a.sentence - b.sentence),
     );
-  }
 
-  function toggle(i: number) {
-    if (hasReport) return;
-    setMarked((prev) => {
-      const next = new Set(prev);
-      if (next.has(i)) next.delete(i);
-      else next.add(i);
-      return next;
-    });
-  }
+  const submit = async () => {
+    setSending(true);
+    if (await engine.send(buildHuntReport(sentences, draftMarks))) setDraftMarks([]);
+    setSending(false);
+  };
 
-  async function sendReport() {
-    if (engine.status !== "idle" || marked.size === 0) return;
-    const lines = Array.from(marked).map((i) => {
-      const text = sentences[i] ?? "";
-      const reason = reasonFor[i]?.trim();
-      return `• Marqué: "${truncate(text, 140)}"${reason ? ` — ${reason}` : ""}`;
-    });
-    const message = `Reporte de inspección.\n\nEncontré ${marked.size} oración(es) sospechosas:\n${lines.join("\n")}`;
-    await engine.send(message);
-  }
+  // En el teléfono van bajo el texto; en pantallas anchas, al lado.
+  const notes = !result && marks.length > 0 && (
+    <MarkNotes
+      marks={marks}
+      sentences={sentences}
+      disabled={busy}
+      onRemove={toggle}
+      onReason={(sentence, reason) =>
+        setDraftMarks(draftMarks.map((m) => (m.sentence === sentence ? { ...m, reason } : m)))
+      }
+    />
+  );
 
   return (
-    <SessionShell
-      engine={session.engine}
+    <MethodStage
+      session={session}
       topics={topics}
-      status={engine.isCompleted ? "completed" : "active"}
-      onComplete={engine.complete}
-      canComplete={hasReport}
-      errorMessage={engine.errorMessage}
-      canRetry={engine.canRetry}
-      onRetry={engine.retry}
-      hudSlot={
-        <PhaseHUD
-          engine={session.engine}
-          kicker="Inspección"
-          phaseLabels={[...PHASES]}
-          currentPhase={phaseIdx}
-          meterLabel={hasReport ? "Precisión" : "Avance"}
-          meterValue={meterValue}
-          badge={
-            briefingPayload
-              ? hasReport
-                ? `${caughtCount} cazados · ${totalMissed} faltantes · ${falseAlarmCount} falsos`
-                : `${marked.size} marcadas`
-              : undefined
-          }
-        />
-      }
+      engine={engine}
+      finished={verdict !== null}
+      phases={{
+        labels: ["Leer y marcar", "Corrección"],
+        current: verdict ? 2 : report ? 1 : 0,
+        badge: result
+          ? `${result.caught} de ${errors.length} encontrados`
+          : `${marks.length} ${marks.length === 1 ? "marcada" : "marcadas"}`,
+      }}
     >
-      <div className="grid lg:grid-cols-[1fr_320px] gap-6 px-5 md:px-8 py-8 max-w-6xl mx-auto w-full">
-        <div className="flex flex-col gap-5 min-w-0">
-          {engine.completionScore ? (
-            <CompletionPanel
-              score={engine.completionScore}
-              sessionId={session.id}
-              topicId={session.topic_ids[0]}
-            />
-          ) : briefingPayload ? (
-            <article
-              className="rounded-3xl border bg-white/85 p-6 md:p-8 engine-card-rise shadow-soft"
-              style={{
-                borderColor: hexToRgba(theme.accent, 0.22),
-                boxShadow: `0 12px 36px ${hexToRgba(theme.accent, 0.08)}`,
-              }}
+      {briefing && (
+        <div className="grid items-start gap-5 lg:grid-cols-[1fr_320px] lg:gap-8">
+          {/* Al enviar se ve primero tu texto corregido; el veredicto llega
+              después, abajo, sin mover la página mientras lees. */}
+          <div
+            data-active={verdict ? undefined : ""}
+            className="flex min-w-0 scroll-mt-32 flex-col gap-5"
+          >
+            <ChallengeCard
+              engine="debugger"
+              label={
+                result
+                  ? "Tu texto corregido"
+                  : `Hay ${errors.length} errores escondidos en este texto`
+              }
             >
-              <header className="flex items-center justify-between gap-3 mb-5 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="inline-flex items-center justify-center w-9 h-9 rounded-xl"
-                    style={{
-                      background: hexToRgba(theme.accent, 0.12),
-                      color: theme.accent,
-                      border: `1px solid ${hexToRgba(theme.accent, 0.28)}`,
-                    }}
-                  >
-                    <Bug className="w-4 h-4" strokeWidth={1.5} />
-                  </span>
-                  <div className="flex flex-col leading-tight">
-                    <span
-                      className="font-medium text-[11px]"
-                      style={{ color: theme.accent }}
-                    >
-                      {hasReport
-                        ? `Veredicto · ${caughtCount}/${totalErrors} cazados`
-                        : `Texto contaminado · ${totalErrors} errores plantados`}
-                    </span>
-                    <span className="text-[11.5px] text-muted-foreground">
-                      {hasReport
-                        ? "Verde = cazaste · Naranja = falso · Azul = se te escapó"
-                        : "Toca cada oración sospechosa. Cuando termines, envía el reporte."}
-                    </span>
-                  </div>
-                </div>
-                {!hasReport && (
-                  <NovaCoachRibbon engine={session.engine} label="Briefing de Nova" />
-                )}
-              </header>
-
-              <div
-                className="relative rounded-2xl border p-5 md:p-6 leading-relaxed text-[15px] select-text bg-cyan-950/[0.02] overflow-hidden"
-                style={{ borderColor: hexToRgba(theme.accent, 0.22) }}
-              >
-                {/* Cyber Scan Grid Background */}
-                <div className="engine-grid-bg opacity-30 pointer-events-none absolute inset-0" />
-                
-                {/* Cyber Vertical Scanline Bar */}
-                <div className="engine-scanline" style={{ "--engine-accent": theme.accent } as React.CSSProperties} />
-
-                {/* Sentences */}
-                <div className="relative z-10 leading-loose">
-                  {sentences.map((s, i) => (
-                    <SentenceSpan
-                      key={i}
-                      text={s}
-                      marked={marked.has(i)}
-                      verdict={verdicts[i]}
-                      locked={hasReport}
-                      onToggle={() => toggle(i)}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {!hasReport && (
-                <div className="mt-5 flex items-center justify-between gap-3 flex-wrap">
-                  <span className="text-[12px] text-muted-foreground">
-                    {marked.size === 0
-                      ? "Selecciona al menos una oración para enviar el reporte."
-                      : `${marked.size} oración${marked.size === 1 ? "" : "es"} marcada${marked.size === 1 ? "" : "s"}.`}
-                  </span>
-                  <div className="flex gap-2">
-                    {marked.size > 0 && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setMarked(new Set())}
-                      >
-                        Limpiar
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      onClick={sendReport}
-                      disabled={marked.size === 0 || engine.status !== "idle"}
-                      className="text-white gap-1.5"
-                      style={{ background: theme.coachGradient }}
-                    >
-                      {engine.status === "streaming" ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
-                          Procesando…
-                        </>
-                      ) : (
-                        <>
-                          <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
-                          Enviar reporte
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                </div>
+              {!result && (
+                <p className="mb-4 text-[14px] leading-relaxed text-ink-secondary">
+                  Toca las oraciones que dicen algo falso. Si puedes, anota por qué.
+                </p>
               )}
-            </article>
-          ) : engine.status === "streaming" ? (
-            <div
-              className="rounded-3xl border bg-white/70 p-9 engine-card-rise"
-              style={{ borderColor: hexToRgba(theme.accent, 0.18) }}
-            >
-              <NovaThinking engine={session.engine} text={engine.streamingText} fullText />
-            </div>
-          ) : (
-            <div className="rounded-3xl border border-black/[0.06] bg-white/60 p-9 text-center text-sm text-muted-foreground">
-              Nova está plantando los errores…
-            </div>
-          )}
-
-          {hasReport && briefingPayload && (
-            <article
-              className="rounded-3xl border bg-white/90 p-6 md:p-8 engine-card-rise"
-              style={{
-                borderColor: hexToRgba(theme.accent, 0.22),
-              }}
-            >
-              <header className="flex items-center justify-between gap-3 mb-5 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <Target
-                    className="w-4 h-4"
-                    strokeWidth={1.5}
-                    style={{ color: theme.accent }}
-                  />
-                  <span
-                    className="font-medium text-[11px]"
-                    style={{ color: theme.accent }}
-                  >
-                    Precisión · {precisionPct}%
-                  </span>
-                </div>
-                <PrecisionBar value={precisionRaw} accent={theme.accent} />
-              </header>
-
-              <div className="grid grid-cols-3 gap-3 mb-6">
-                <StatTile
-                  label="Cazados"
-                  value={caughtCount}
-                  total={totalErrors}
-                  tone="success"
-                />
-                <StatTile
-                  label="Faltantes"
-                  value={totalMissed}
-                  total={totalErrors}
-                  tone="warning"
-                />
-                <StatTile
-                  label="Falsos"
-                  value={falseAlarmCount}
-                  total={null}
-                  tone="danger"
-                />
-              </div>
-
-              <ul className="flex flex-col gap-3">
-                {briefingPayload.errors.map((e, idx) => {
-                  const wasCaught = verdicts.some(
-                    (v) => v.kind === "caught" && v.error.id === e.id,
-                  );
-                  return (
-                    <ErrorVerdictRow
-                      key={e.id}
-                      err={e}
-                      idx={idx}
-                      caught={wasCaught}
-                      accent={theme.accent}
-                    />
-                  );
-                })}
-              </ul>
-            </article>
-          )}
-        </div>
-
-        <aside className="lg:sticky lg:top-32 lg:self-start flex flex-col gap-3">
-          <header className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4" strokeWidth={1.5} style={{ color: theme.accent }} />
-            <span
-              className="font-medium text-[11px]"
-              style={{ color: theme.accent }}
-            >
-              {hasReport ? "Tu reporte" : "Tu cuaderno de inspección"}
-            </span>
-          </header>
-
-          {/* Cyan Anomaly Radar Widget */}
-          <AnomalyRadar
-            markedCount={marked.size}
-            markedIndexes={Array.from(marked)}
-          />
-
-          {marked.size === 0 ? (
-            <p className="text-[12.5px] text-muted-foreground italic">
-              Marca oraciones del texto. Aparecen aquí para anotar el por qué antes de enviar.
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-2.5">
-              {Array.from(marked).map((i) => {
-                const v = verdicts[i];
-                return (
-                  <li
-                    key={i}
-                    className="rounded-xl border bg-white/90 p-3"
-                    style={{
-                      borderColor:
-                        v?.kind === "caught"
-                          ? "rgba(16, 185, 129, 0.4)"
-                          : v?.kind === "false_alarm"
-                            ? "rgba(244, 114, 38, 0.4)"
-                            : hexToRgba(theme.accent, 0.14),
-                    }}
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-1.5">
+              <div
+                className="relative overflow-hidden rounded-2xl border bg-white/70 p-4 md:p-6"
+                style={
+                  {
+                    borderColor: hexToRgba(theme.accent, 0.2),
+                    "--engine-accent": theme.accent,
+                    "--engine-accent-soft": hexToRgba(theme.accent, 0.1),
+                  } as React.CSSProperties
+                }
+              >
+                <span aria-hidden className="engine-grid-bg opacity-60" />
+                {!result && <span aria-hidden className="engine-scanline" />}
+                <p className="relative text-[16px] leading-[2] text-ink">
+                  {sentences.map((text, i) =>
+                    result ? (
                       <span
-                        className="font-medium text-[11px]"
-                        style={{
-                          color:
-                            v?.kind === "caught"
-                              ? "rgb(5 150 105)"
-                              : v?.kind === "false_alarm"
-                                ? "rgb(234 88 12)"
-                                : theme.accent,
-                        }}
+                        key={i}
+                        className={cn("box-decoration-clone rounded-md px-1 py-0.5", SENTENCE_STYLES[result.sentences[i]])}
                       >
-                        {v?.kind === "caught"
-                          ? "✓ Cazaste"
-                          : v?.kind === "false_alarm"
-                            ? "✗ Falsa alarma"
-                            : `Oración #${i + 1}`}
+                        {text}{" "}
                       </span>
-                      {!hasReport && (
-                        <button
-                          onClick={() => toggle(i)}
-                          className="text-muted-foreground hover:text-foreground"
-                          aria-label="Quitar marca"
-                        >
-                          <X className="w-3.5 h-3.5" strokeWidth={1.5} />
-                        </button>
-                      )}
-                    </div>
-                    <p className="text-[12.5px] text-foreground/85 line-clamp-3 mb-2">
-                      {sentences[i]}
-                    </p>
-                    {v?.kind === "caught" && (
-                      <p className="text-[11.5px] text-emerald-700 leading-relaxed border-l-2 border-emerald-300 pl-2 mt-2">
-                        Correcto: {v.error.correct_version}
-                      </p>
-                    )}
-                    {!hasReport && (
-                      <input
-                        type="text"
-                        value={reasonFor[i] ?? ""}
-                        onChange={(e) =>
-                          setReasonFor((prev) => ({ ...prev, [i]: e.target.value }))
-                        }
-                        placeholder="Por qué te suena raro…"
-                        className="w-full text-[12px] px-2 py-1.5 rounded-md border border-black/[0.08] bg-white/90 focus:outline-none focus:border-[color:var(--engine-accent)]"
+                    ) : (
+                      <MarkableSentence
+                        key={i}
+                        text={text}
+                        marked={marks.some((m) => m.sentence === i)}
+                        disabled={busy}
+                        onToggle={() => toggle(i)}
                       />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {!hasReport && marked.size > 0 && (
-            <p className="text-[11px] text-muted-foreground/80">
-              Tip: anotar el motivo aumenta la calidad del veredicto.
-            </p>
-          )}
-        </aside>
-      </div>
-    </SessionShell>
+                    ),
+                  )}
+                </p>
+              </div>
+              {result ? (
+                <Legend result={result} />
+              ) : (
+                <>
+                <div className="mt-5 lg:hidden">{notes}</div>
+                <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+                  {marks.length === 0 && (
+                    <Button variant="ghost" disabled={busy} onClick={() => void submit()}>
+                      No encuentro ninguno
+                    </Button>
+                  )}
+                  <Button
+                    disabled={busy || marks.length === 0}
+                    onClick={() => void submit()}
+                    className="text-white"
+                    style={{ background: theme.coachGradient }}
+                  >
+                    <Send className="h-4 w-4" strokeWidth={1.5} />
+                    {busy
+                      ? "Enviando…"
+                      : marks.length
+                        ? `Enviar mi revisión (${marks.length})`
+                        : "Enviar mi revisión"}
+                  </Button>
+                </div>
+                </>
+              )}
+            </ChallengeCard>
+
+            {result && <ErrorList errors={errors} found={result.found} />}
+
+            {verdict ? (
+              <ChallengeCard engine="debugger" label="Veredicto de Nova">
+                <RichText text={verdict} className="text-[15px] text-ink-secondary" />
+              </ChallengeCard>
+            ) : (
+              report &&
+              engine.status === "streaming" && (
+                <PendingReply
+                  engine="debugger"
+                  answer={null}
+                  streamingText={engine.streamingText}
+                  label="Nova está escribiendo su veredicto…"
+                />
+              )
+            )}
+          </div>
+
+          <aside className="hidden flex-col gap-4 lg:sticky lg:top-36 lg:flex">
+            <Radar marks={marks} total={sentences.length} />
+            {notes}
+          </aside>
+        </div>
+      )}
+    </MethodStage>
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Sentence rendering with verdict-driven styling
+/** Marcas sin enviar: se guardan para no perderlas si la página se recarga. */
+function useDraftMarks(sessionId: string): [HuntMark[], (marks: HuntMark[]) => void] {
+  const [raw, setRaw] = useDraft(`${sessionId}:marcas`);
+  const marks = useMemo<HuntMark[]>(() => {
+    try {
+      return raw ? (JSON.parse(raw) as HuntMark[]) : [];
+    } catch {
+      return [];
+    }
+  }, [raw]);
+  return [marks, (next) => setRaw(next.length ? JSON.stringify(next) : "")];
+}
 
-function SentenceSpan({
+// Es un `span` y no un `button` porque una oración larga tiene que seguir
+// fluyendo dentro del párrafo, y los botones se dibujan como un bloque.
+function MarkableSentence({
   text,
   marked,
-  verdict,
-  locked,
+  disabled,
   onToggle,
 }: {
   text: string;
   marked: boolean;
-  verdict?: SentenceVerdict;
-  locked: boolean;
+  disabled: boolean;
   onToggle: () => void;
 }) {
-  // After report: paint based on verdict
-  if (locked && verdict) {
-    if (verdict.kind === "caught") {
-      return (
-        <span
-          className="inline rounded-md px-1.5 py-0.5 mx-0.5 bg-emerald-500/10 text-emerald-800 border border-emerald-500/20 font-medium cursor-default shadow-[0_0_6px_rgba(16,185,129,0.06)]"
-          title={`✓ Cazado: ${verdict.error.correct_version}`}
-        >
-          {text}{" "}
-        </span>
-      );
-    }
-    if (verdict.kind === "false_alarm") {
-      return (
-        <span
-          className="inline rounded-md px-1.5 py-0.5 mx-0.5 bg-rose-500/10 text-rose-800 border border-rose-500/20 line-through decoration-rose-500 cursor-default"
-          title="✗ Falsa alarma"
-        >
-          {text}{" "}
-        </span>
-      );
-    }
-    if (verdict.kind === "missed") {
-      return (
-        <span
-          className="inline rounded-md px-1.5 py-0.5 mx-0.5 bg-cyan-500/10 text-cyan-800 border border-cyan-500/20 border-dashed cursor-default underline decoration-cyan-500 decoration-dotted underline-offset-4"
-          title={`⚠ Faltó cazar: ${verdict.error.correct_version}`}
-        >
-          {text}{" "}
-        </span>
-      );
-    }
-    return <span className="inline px-0.5">{text} </span>;
-  }
-  // Pre-report: marking mode
   return (
-    <span
-      onClick={onToggle}
-      className={`inline cursor-pointer rounded-lg px-1.5 py-0.5 mx-0.5 transition-all duration-200 select-none ${
-        marked
-          ? "bg-cyan-500/10 text-cyan-900 border border-cyan-500/30 shadow-[0_0_10px_rgba(6,182,212,0.15)] font-semibold"
-          : "hover:bg-cyan-500/5 text-foreground/80 hover:text-foreground border border-transparent"
-      }`}
-      title={marked ? "Quitar marca" : "Marcar como anomalía"}
-    >
-      {text}{" "}
-    </span>
-  );
-}
-
-function StatTile({
-  label,
-  value,
-  total,
-  tone,
-}: {
-  label: string;
-  value: number;
-  total: number | null;
-  tone: "success" | "warning" | "danger";
-}) {
-  const colors =
-    tone === "success"
-      ? { fg: "rgb(5 150 105)", bg: "rgb(209 250 229 / 0.5)", border: "rgba(16, 185, 129, 0.3)" }
-      : tone === "warning"
-        ? { fg: "rgb(37 99 235)", bg: "rgb(219 234 254 / 0.5)", border: "rgba(59, 130, 246, 0.3)" }
-        : { fg: "rgb(234 88 12)", bg: "rgb(254 215 170 / 0.4)", border: "rgba(244, 114, 38, 0.3)" };
-  return (
-    <div
-      className="rounded-xl border p-3 flex flex-col items-center justify-center gap-0.5"
-      style={{ background: colors.bg, borderColor: colors.border }}
-    >
+    <>
       <span
-        className="font-medium text-[11px]"
-        style={{ color: colors.fg, opacity: 0.85 }}
-      >
-        {label}
-      </span>
-      <div className="flex items-baseline gap-1">
-        <span className="text-[22px] font-semibold leading-none" style={{ color: colors.fg }}>
-          {value}
-        </span>
-        {total !== null && (
-          <span className="text-[11px] text-muted-foreground">/ {total}</span>
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        aria-pressed={marked}
+        aria-disabled={disabled}
+        onClick={disabled ? undefined : onToggle}
+        onKeyDown={(e) => {
+          if (disabled || (e.key !== "Enter" && e.key !== " ")) return;
+          e.preventDefault();
+          onToggle();
+        }}
+        className={cn(
+          "cursor-pointer rounded-md box-decoration-clone px-1 py-0.5 transition-colors",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          !marked && "hover:bg-black/[0.05]",
         )}
-      </div>
-    </div>
+        style={
+          marked
+            ? {
+                background: hexToRgba(theme.accent, 0.18),
+                boxShadow: `inset 0 -2px 0 ${theme.accent}`,
+              }
+            : undefined
+        }
+      >
+        {text}
+      </span>{" "}
+    </>
   );
 }
 
-function PrecisionBar({ value, accent }: { value: number; accent: string }) {
-  const pct = Math.round(value * 100);
+function Legend({ result }: { result: HuntResult }) {
+  const items = [
+    { label: "Encontrados", value: result.caught, dot: "bg-emerald-500" },
+    { label: "Se te escaparon", value: result.missed, dot: "bg-rose-500" },
+    { label: "Falsas alarmas", value: result.falseAlarms, dot: "bg-amber-500" },
+  ];
   return (
-    <div className="flex items-center gap-2 min-w-[140px]">
+    <dl className="mt-5 grid grid-cols-3 gap-2">
+      {items.map((item) => (
+        <div key={item.label} className="rounded-2xl border border-black/[0.06] bg-white p-3">
+          <dt className="flex items-start gap-1.5 text-[12px] leading-tight text-ink-secondary">
+            <span className={cn("mt-1 h-2 w-2 shrink-0 rounded-full", item.dot)} />
+            {item.label}
+          </dt>
+          <dd className="mt-1 text-[24px] font-semibold text-ink">{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ErrorList({ errors, found }: { errors: DebuggerError[]; found: boolean[] }) {
+  return (
+    <ol className="flex flex-col gap-3">
+      {errors.map((error, i) => (
+        <li
+          key={error.id}
+          className={cn(
+            "engine-card-rise rounded-2xl border bg-white/90 p-4 md:p-5",
+            found[i] ? "border-emerald-200" : "border-rose-200",
+          )}
+        >
+          <p
+            className={cn(
+              "mb-2 inline-flex items-center gap-1.5 text-[13px] font-semibold",
+              found[i] ? "text-emerald-700" : "text-rose-700",
+            )}
+          >
+            {found[i] ? (
+              <Check className="h-4 w-4" strokeWidth={1.5} />
+            ) : (
+              <X className="h-4 w-4" strokeWidth={1.5} />
+            )}
+            Error {i + 1} · {found[i] ? "lo encontraste" : "se te escapó"}
+          </p>
+          {error.position_hint && (
+            <p className="text-[14px] leading-relaxed text-ink-secondary">
+              Decía: <span className="line-through decoration-rose-400">{error.position_hint}</span>
+            </p>
+          )}
+          <p className="mt-1 text-[15px] font-medium leading-relaxed text-ink">
+            {error.correct_version}
+          </p>
+          <p className="mt-2 text-[14px] leading-relaxed text-ink-secondary">{error.explanation}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function MarkNotes({
+  marks,
+  sentences,
+  disabled,
+  onRemove,
+  onReason,
+}: {
+  marks: HuntMark[];
+  sentences: string[];
+  disabled: boolean;
+  onRemove: (sentence: number) => void;
+  onReason: (sentence: number, reason: string) => void;
+}) {
+  return (
+    <ul className="flex flex-col gap-2.5">
+      {marks.map(({ sentence, reason }) => (
+        <li
+          key={sentence}
+          className="engine-card-rise rounded-2xl border bg-white/90 p-3.5"
+          style={{ borderColor: hexToRgba(theme.accent, 0.22) }}
+        >
+          <div className="flex items-start gap-2">
+            <p className="line-clamp-2 flex-1 text-[13px] leading-relaxed text-ink">
+              {sentences[sentence]}
+            </p>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onRemove(sentence)}
+              aria-label="Quitar esta marca"
+              className="-m-1.5 rounded-full p-1.5 text-ink-tertiary transition-colors hover:bg-black/[0.05] hover:text-ink"
+            >
+              <X className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          </div>
+          <Input
+            value={reason}
+            disabled={disabled}
+            maxLength={300}
+            onChange={(e) => onReason(sentence, e.target.value)}
+            placeholder="¿Qué debería decir? (opcional)"
+            aria-label="Por qué está mal esta oración"
+            className="mt-2 h-10 text-[16px] md:text-[13px]"
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Cada marca aparece en el radar según su lugar en el texto. */
+function Radar({ marks, total }: { marks: HuntMark[]; total: number }) {
+  const { accent } = theme;
+  const line = hexToRgba(accent, 0.18);
+  return (
+    <div className="glass-card flex flex-col items-center rounded-3xl p-5">
       <div
-        className="h-1.5 flex-1 rounded-full overflow-hidden"
-        style={{ background: hexToRgba(accent, 0.1) }}
+        aria-hidden
+        className="relative h-40 w-40 overflow-hidden rounded-full border"
+        style={{ borderColor: hexToRgba(accent, 0.35), background: hexToRgba(accent, 0.05) }}
       >
-        <div
-          className="h-full rounded-full transition-[width] duration-700"
+        {["inset-5", "inset-10", "inset-[60px]"].map((inset) => (
+          <span
+            key={inset}
+            className={cn("absolute rounded-full border border-dashed", inset)}
+            style={{ borderColor: line }}
+          />
+        ))}
+        <span className="absolute inset-x-0 top-1/2 h-px" style={{ background: line }} />
+        <span className="absolute inset-y-0 left-1/2 w-px" style={{ background: line }} />
+        <span
+          className="absolute inset-0 animate-[spin_4s_linear_infinite] rounded-full"
           style={{
-            width: `${pct}%`,
-            background:
-              value >= 0.7
-                ? "linear-gradient(90deg, rgb(16 185 129), rgb(5 150 105))"
-                : value >= 0.4
-                  ? "linear-gradient(90deg, rgb(245 158 11), rgb(217 119 6))"
-                  : "linear-gradient(90deg, rgb(244 114 38), rgb(234 88 12))",
+            background: `conic-gradient(from 0deg, ${hexToRgba(accent, 0.28)} 0deg, transparent 110deg)`,
           }}
         />
+        {marks.map(({ sentence }) => {
+          const angle = ((sentence + 0.5) / Math.max(total, 1)) * 2 * Math.PI - Math.PI / 2;
+          const radius = 24 + (sentence % 3) * 9;
+          return (
+            <span
+              key={sentence}
+              className="absolute -ml-1.5 -mt-1.5 h-3 w-3 rounded-full"
+              style={{
+                left: `${50 + radius * Math.cos(angle)}%`,
+                top: `${50 + radius * Math.sin(angle)}%`,
+                background: accent,
+                boxShadow: `0 0 10px ${accent}`,
+              }}
+            />
+          );
+        })}
       </div>
-    </div>
-  );
-}
-
-function ErrorVerdictRow({
-  err,
-  idx,
-  caught,
-  accent,
-}: {
-  err: DebuggerError;
-  idx: number;
-  caught: boolean;
-  accent: string;
-}) {
-  return (
-    <li
-      className="p-4 rounded-xl border flex flex-col gap-2 shadow-soft engine-card-rise"
-      style={{
-        background: caught ? "rgb(236 253 245 / 0.6)" : "rgb(255 255 255 / 0.85)",
-        borderColor: caught ? "rgba(16, 185, 129, 0.3)" : hexToRgba(accent, 0.22),
-        animationDelay: `${idx * 60}ms`,
-      }}
-    >
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2">
-          <span
-            className="inline-flex w-6 h-6 rounded-md items-center justify-center font-mono text-[10px] font-semibold"
-            style={{
-              background: caught ? "rgb(16 185 129)" : hexToRgba(accent, 0.12),
-              color: caught ? "white" : accent,
-            }}
-          >
-            {idx + 1}
-          </span>
-          <span className="text-[11px] text-muted-foreground italic">En: {err.position_hint}</span>
-        </div>
-        <span
-          className="font-medium text-[11px] px-2 py-0.5 rounded-full"
-          style={
-            caught
-              ? { background: "rgb(16 185 129)", color: "white" }
-              : { background: "rgb(219 234 254)", color: "rgb(37 99 235)" }
-          }
-        >
-          {caught ? "✓ Cazado" : "⚠ Faltante"}
-        </span>
-      </div>
-      <div className="flex items-start gap-2">
-        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" strokeWidth={1.5} />
-        <div className="text-[14px] text-foreground/90">{err.correct_version}</div>
-      </div>
-      <div className="text-[12.5px] text-muted-foreground leading-relaxed pl-5">
-        {err.explanation}
-      </div>
-    </li>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────
-// Matching: a sentence "contains" a planted error if a
-// non-trivial slice of the position hint or correct version
-// appears within it. This works without exact-string equality
-// because Nova's `position_hint` is approximate (e.g. "segunda
-// oración del párrafo 2"), and `correct_version` may rephrase.
-
-function sentenceMatchesError(sentence: string, err: DebuggerError): boolean {
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-záéíóúñü0-9 ]/gi, " ").replace(/\s+/g, " ").trim();
-  const sNorm = norm(sentence);
-  const hintNorm = norm(err.position_hint ?? "");
-  const correctNorm = norm(err.correct_version ?? "");
-  if (!sNorm) return false;
-
-  // 1) exact-ish match against position_hint chunks (Nova sometimes
-  //    quotes the exact problematic phrase here).
-  if (hintNorm) {
-    for (const chunk of significantChunks(hintNorm)) {
-      if (sNorm.includes(chunk)) return true;
-    }
-  }
-
-  // 2) match against the correct version's keywords. If the planted
-  //    error's correct version mentions specific named entities,
-  //    those are likely to appear (or be paraphrased) in the
-  //    surrounding sentence.
-  if (correctNorm) {
-    const keywords = correctNorm
-      .split(" ")
-      .filter((w) => w.length >= 6 && !STOPWORDS.has(w));
-    let hits = 0;
-    for (const w of keywords) {
-      if (sNorm.includes(w)) hits += 1;
-      if (hits >= 2) return true;
-    }
-  }
-
-  return false;
-}
-
-function significantChunks(text: string): string[] {
-  // Take 4-word phrases, plus any content between quotes.
-  const out: string[] = [];
-  const quoted = text.match(/"([^"]{8,})"/g);
-  if (quoted) for (const q of quoted) out.push(q.replace(/"/g, ""));
-  const tokens = text.split(" ").filter((w) => !STOPWORDS.has(w));
-  for (let i = 0; i + 3 < tokens.length; i += 1) {
-    out.push(tokens.slice(i, i + 4).join(" "));
-  }
-  return out;
-}
-
-const STOPWORDS = new Set([
-  "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "y", "o",
-  "que", "en", "con", "por", "para", "se", "su", "sus", "es", "son", "al",
-  "lo", "le", "les", "como", "más", "muy", "pero", "sin", "no", "si",
-  "the", "of", "and", "or", "in", "on", "to", "a", "is", "are", "with",
-]);
-
-function splitIntoSentences(text: string): string[] {
-  return text.split(/(?<=[.!?])\s+/).filter(Boolean);
-}
-
-function truncate(s: string, n: number) {
-  return s.length > n ? `${s.slice(0, n)}…` : s;
-}
-
-function hexToRgba(hex: string, alpha: number) {
-  const value = hex.replace("#", "");
-  const r = parseInt(value.slice(0, 2), 16);
-  const g = parseInt(value.slice(2, 4), 16);
-  const b = parseInt(value.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-// ─────────────────────────────────────────────────────────────
-// Cybernetic cyan anomaly radar widget
-
-function AnomalyRadar({
-  markedCount,
-  markedIndexes,
-}: {
-  markedCount: number;
-  markedIndexes: number[];
-}) {
-  // Map index of sentence to unique polar coordinates
-  const blips = markedIndexes.map((idx) => {
-    const angle = (idx * 67) % 360;
-    const radius = 25 + ((idx * 13) % 40); // radius in % from center
-    const x = 50 + radius * Math.cos((angle * Math.PI) / 180);
-    const y = 50 + radius * Math.sin((angle * Math.PI) / 180);
-    return { id: idx, x, y };
-  });
-
-  return (
-    <div className="flex flex-col items-center justify-center p-4 bg-white/40 backdrop-blur-md rounded-2xl border border-white/50 shadow-inner w-full max-w-[280px] mx-auto mb-4">
-      {/* Radar screen circle */}
-      <div className="relative w-36 h-36 rounded-full border border-cyan-500/25 bg-cyan-950/5 overflow-hidden flex items-center justify-center select-none shadow-[inset_0_0_12px_rgba(6,182,212,0.1)]">
-        {/* Radar concentric circular grid rings */}
-        <div className="absolute w-28 h-28 rounded-full border border-cyan-500/10 border-dashed" />
-        <div className="absolute w-18 h-18 rounded-full border border-cyan-500/10 border-dashed" />
-        <div className="absolute w-8 h-8 rounded-full border border-cyan-500/15 border-dashed" />
-        
-        {/* Radar crosshairs lines */}
-        <div className="absolute left-0 right-0 h-[1px] bg-cyan-500/10" />
-        <div className="absolute top-0 bottom-0 w-[1px] bg-cyan-500/10" />
-
-        {/* Sweep arm spinning */}
-        <div className="absolute inset-0 rounded-full bg-[conic-gradient(from_0deg,rgba(6,182,212,0.15)_0deg,transparent_120deg)] animate-[spin_3s_linear_infinite] origin-center" />
-
-        {/* Center blinking active target core */}
-        <div className="relative z-10 w-2.5 h-2.5 rounded-full bg-cyan-500 border border-white/50 shadow-[0_0_8px_rgba(6,182,212,0.8)] animate-pulse" />
-
-        {/* Blips/Anomalies dots mapped polar */}
-        {blips.map((b) => (
-          <div
-            key={b.id}
-            className="absolute w-2 h-2 -ml-1 -mt-1 transition-all duration-500"
-            style={{ left: `${b.x}%`, top: `${b.y}%` }}
-          >
-            <span className="absolute inset-0 bg-cyan-400 rounded-full animate-ping opacity-75" />
-            <span className="relative block w-2 h-2 bg-cyan-500 rounded-full shadow-[0_0_6px_rgba(6,182,212,0.9)]" />
-          </div>
-        ))}
-      </div>
-
-      {/* Dynamic status display below radar */}
-      <div className="mt-3 text-center">
-        <div className="text-[10px] font-mono font-bold tracking-wider text-cyan-600 uppercase">
-          {markedCount === 0 ? "Radar: Escaneo Activo" : `Anomalías: ${markedCount} Detectadas`}
-        </div>
-        <div className="text-[9px] text-muted-foreground/80 mt-0.5">
-          {markedCount === 0 ? "Buscando incoherencias lógicas..." : "Ubicación calibrada en mapa binario"}
-        </div>
-      </div>
+      <p className="mt-4 flex items-center gap-1.5 text-[13px] font-medium text-ink-secondary">
+        <ScanSearch className="h-4 w-4" strokeWidth={1.5} style={{ color: accent }} />
+        {marks.length === 0
+          ? "Todavía no marcas nada"
+          : `${marks.length} de ${total} oraciones marcadas`}
+      </p>
     </div>
   );
 }

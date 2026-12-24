@@ -4,8 +4,8 @@ import {
   computeStreak,
   countSessionsInLastDays,
   estimateMinutes,
-  toYMD,
 } from "@/lib/spark/stats";
+import { dayKey as toYMD } from "@/lib/time/days";
 
 const NOW = new Date("2026-05-14T15:00:00");
 

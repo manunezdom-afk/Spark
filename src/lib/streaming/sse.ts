@@ -96,6 +96,10 @@ export function extractJsonPayload<T>(text: string): T | null {
   return null;
 }
 
+/**
+ * Quita del texto los bloques JSON, también uno que quedó a medio escribir
+ * (respuesta cortada): al usuario nunca le llega código.
+ */
 export function stripJsonBlock(text: string): string {
-  return text.replace(/```json\s*\n?[\s\S]*?\n?```/g, "").trim();
+  return text.replace(/```json[\s\S]*?(?:```|$)/g, "").trim();
 }

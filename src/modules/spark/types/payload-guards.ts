@@ -14,6 +14,7 @@ import type {
   DebuggerPayload,
   DefendVolleyPayload,
   FlashcardPayload,
+  GraphNodePayload,
   LearningEngine,
   RoleplayScenePayload,
   ScorePayload,
@@ -65,6 +66,16 @@ export function isDefendVolley(p: unknown): p is DefendVolleyPayload {
 export function isBridgeProposal(p: unknown): p is BridgeProposalPayload {
   if (!isRecord(p) || p.type !== "bridge_proposal") return false;
   return isNum(p.proposal_index);
+}
+
+export function isGraphNode(p: unknown): p is GraphNodePayload {
+  if (!isRecord(p) || p.type !== "graph_node") return false;
+  return (
+    Array.isArray(p.nodes) &&
+    p.nodes.every((n) => isRecord(n) && isStr(n.label)) &&
+    Array.isArray(p.edges) &&
+    p.edges.every((e) => isRecord(e) && isStr(e.source) && isStr(e.target))
+  );
 }
 
 export function isRoleplayScene(p: unknown): p is RoleplayScenePayload {
@@ -124,7 +135,7 @@ export function validatePayloadForEngine(
     case "devils_advocate":
       return isDefendVolley(payload) ? payload : null;
     case "bridge_builder":
-      return isBridgeProposal(payload) ? payload : null;
+      return isBridgeProposal(payload) || isGraphNode(payload) ? payload : null;
     case "roleplay":
       return isRoleplayScene(payload) ? payload : null;
     case "feynman":

@@ -146,6 +146,7 @@ const config: Config = {
       },
       backgroundImage: {
         "gradient-nova": "var(--gradient-nova)",
+        "gradient-spark": "var(--gradient-spark)",
       },
       transitionTimingFunction: {
         spring: "cubic-bezier(0.34, 1.4, 0.64, 1)",
