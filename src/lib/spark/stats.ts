@@ -42,6 +42,17 @@ export function computeStreak(
   return streak;
 }
 
+/** La racha más larga dentro de esos días. */
+export function longestStreak(days: { count: number }[]): number {
+  let best = 0;
+  let run = 0;
+  for (const { count } of days) {
+    run = count > 0 ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
 /**
  * Bucketea sesiones por día para el heatmap. Devuelve un array de
  * `days` elementos en orden cronológico ascendente: el último es

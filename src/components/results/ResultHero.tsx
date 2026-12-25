@@ -4,6 +4,8 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { useCountUp } from "@/lib/utils/use-count-up";
 
+import { ScoreRing } from "@/components/progress/ScoreRing";
+
 import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
 import type { LearningEngine } from "@/modules/spark/types";
@@ -14,8 +16,6 @@ export interface ResultChip {
   text: string;
 }
 
-const RADIUS = 52;
-const LENGTH = 2 * Math.PI * RADIUS;
 const BURST = Array.from({ length: 12 }, (_, i) => i * 30);
 
 /** La nota, en grande: el momento por el que valió la pena la sesión. */
@@ -42,7 +42,7 @@ export function ResultHero({
       }}
     >
       <div className="flex flex-col items-center gap-7 text-center md:flex-row md:gap-10 md:text-left">
-        <div className="relative h-[168px] w-[168px] shrink-0" role="img" aria-label={`${score} de 100`}>
+        <div className="relative">
           {score >= 70 &&
             BURST.map((angle) => (
               <span
@@ -52,26 +52,10 @@ export function ResultHero({
                 style={{ "--angle": `${angle}deg`, "--reach": "112px" } as CSSProperties}
               />
             ))}
-          <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden>
-            <circle cx="60" cy="60" r={RADIUS} fill="rgba(255,255,255,0.10)" stroke="rgba(255,255,255,0.28)" strokeWidth="9" />
-            {shown > 0 && (
-              <circle
-                cx="60"
-                cy="60"
-                r={RADIUS}
-                fill="none"
-                stroke="#fff"
-                strokeWidth="9"
-                strokeLinecap="round"
-                strokeDasharray={LENGTH}
-                strokeDashoffset={LENGTH * (1 - shown / 100)}
-              />
-            )}
-          </svg>
-          <span aria-hidden className="absolute inset-0 flex flex-col items-center justify-center">
+          <ScoreRing value={shown} label={`${score} de 100`} className="h-[168px] w-[168px]">
             <span className="text-[60px] font-bold leading-none tracking-tighter">{shown}</span>
             <span className="mt-1 text-[13px] font-medium text-white/85">de 100</span>
-          </span>
+          </ScoreRing>
         </div>
 
         <div className="min-w-0">

@@ -5,6 +5,7 @@ import { ArrowUpRight, ChevronLeft } from "lucide-react";
 import { isDue } from "@/lib/spark/cards";
 import { kairosSubjectUrl } from "@/lib/spark/ecosystem";
 import { getTopicMaterials } from "@/lib/spark/kairos-bridge";
+import { masteryHistory } from "@/lib/spark/mastery";
 import { getNovaAccess } from "@/lib/spark/nova-access";
 import {
   getCardInfos,
@@ -28,10 +29,12 @@ import {
 import { nextReviewLabel, topicStage } from "@/lib/spark/topic-status";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { dayEnd } from "@/lib/time/days";
+import { formatDay } from "@/lib/time/relative";
 import { getUserTimeZone } from "@/lib/time/user-zone";
 
 import { ErrorPatternList } from "@/components/errors/ErrorPatternList";
 import { MasteryRing } from "@/components/mastery/MasteryRing";
+import { MasteryChart } from "@/components/progress/MasteryChart";
 import { SessionList } from "@/components/sessions/SessionList";
 import { DeleteTopicButton } from "@/components/topics/DeleteTopicButton";
 import { EditTopicButton } from "@/components/topics/EditTopicButton";
@@ -47,6 +50,9 @@ export const metadata = { title: "Tema" };
 
 const ACTION_CLASS =
   "rounded-full px-3 py-1.5 text-[14px] font-medium text-ink-secondary transition-colors hover:bg-black/[0.05]";
+
+/** Las sesiones que caben en el gráfico sin amontonarse en un teléfono. */
+const CHART_SESSIONS = 12;
 
 export default async function TopicPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -76,6 +82,9 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
     now,
     timeZone,
   );
+  const history = masteryHistory(id, level, completed)
+    .points.slice(-CHART_SESSIONS)
+    .map((point) => ({ ...point, day: formatDay(point.at, timeZone) }));
   const today = dayEnd(now, timeZone);
   const cardsDue = cards.filter((c) => isDue(c, today)).length;
 
@@ -186,6 +195,8 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
           ))}
         </div>
       </section>
+
+      {history.length > 1 && <MasteryChart points={history} />}
 
       {errors.length > 0 && (
         <section>

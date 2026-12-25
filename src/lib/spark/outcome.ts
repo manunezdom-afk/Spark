@@ -4,6 +4,7 @@
 // /api/tests/submit.
 
 import { findSameQuestion, findSimilarError } from "@/lib/spark/error-matching";
+import { masteryAfter } from "@/lib/spark/mastery";
 import {
   appendTurn,
   completeSession,
@@ -51,7 +52,7 @@ export function resolveTopicId(title: string | null, topics: SparkTopic[]): stri
   return (match ?? topics[0])?.id ?? null;
 }
 
-/** El dominio de un tema es el promedio de las notas de sus sesiones. */
+/** Cómo queda el dominio de cada tema con esta nota. */
 export function masteryChanges(
   topics: SparkTopic[],
   mastery: SparkMasteryState[],
@@ -64,7 +65,7 @@ export function masteryChanges(
     return {
       topic_id: topic.id,
       before: sessions > 0 ? current : null,
-      after: Math.round((current * sessions + score) / (sessions + 1)),
+      after: masteryAfter({ score: current, sessions }, score),
     };
   });
 }

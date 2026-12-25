@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import type { StudyStep } from "@/lib/spark/study-plan";
 
@@ -11,11 +11,13 @@ import { useStartSession } from "./useStartSession";
 export function StepAction({
   step,
   className,
+  style,
   busyLabel,
   children,
 }: {
   step: StudyStep;
   className?: string;
+  style?: CSSProperties;
   /** Reemplaza el contenido mientras se crea la sesión. */
   busyLabel?: ReactNode;
   children: ReactNode;
@@ -24,7 +26,7 @@ export function StepAction({
 
   if (step.kind === "link") {
     return (
-      <Link href={step.href} className={className}>
+      <Link href={step.href} className={className} style={style}>
         {children}
       </Link>
     );
@@ -35,6 +37,7 @@ export function StepAction({
       disabled={busy}
       aria-busy={busy}
       className={className}
+      style={style}
       onClick={() => void start({ engine: step.engine, topicIds: step.topicIds })}
     >
       {busy ? (busyLabel ?? children) : children}

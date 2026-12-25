@@ -3,6 +3,7 @@ import {
   activeMinutes,
   bucketByDay,
   computeStreak,
+  longestStreak,
 } from "@/lib/spark/stats";
 import { dayEnd, dayKey as toYMD, daysUntil } from "@/lib/time/days";
 
@@ -164,5 +165,13 @@ describe("dayEnd", () => {
     expect(end("2026-10-25T10:00:00Z", "Europe/Madrid")).toBe("2026-10-25T23:00:00.000Z");
     expect(end("2026-10-24T22:00:00Z", "Europe/Madrid")).toBe("2026-10-25T23:00:00.000Z");
     expect(end("2026-03-29T10:00:00Z", "Europe/Madrid")).toBe("2026-03-29T22:00:00.000Z");
+  });
+});
+
+describe("longestStreak", () => {
+  it("encuentra la racha más larga aunque no sea la última", () => {
+    const days = [1, 0, 2, 1, 3, 0, 1, 1].map((count) => ({ count }));
+    expect(longestStreak(days)).toBe(3);
+    expect(longestStreak([])).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 
 import { cn } from "@/lib/utils/cn";
 
@@ -43,8 +43,13 @@ export function TestReview({
       )}
       {right.length > 0 && (
         <details className="group" open={wrong.length === 0}>
-          <summary className="mb-3 cursor-pointer text-[17px] font-semibold tracking-tight text-ink">
+          <summary className="mb-3 inline-flex cursor-pointer list-none items-center gap-1.5 text-[17px] font-semibold tracking-tight text-ink [&::-webkit-details-marker]:hidden">
             Lo que acertaste ({right.length})
+            <ChevronDown
+              className="h-5 w-5 text-ink-tertiary transition-transform group-open:rotate-180"
+              strokeWidth={1.5}
+              aria-hidden
+            />
           </summary>
           {list(right)}
         </details>
