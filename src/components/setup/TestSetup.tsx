@@ -14,7 +14,7 @@ import { NovaOut } from "@/components/account/NovaOut";
 import { TEST_TYPES } from "@/components/tests/test-types";
 import { Button } from "@/components/ui/button";
 
-import { ENGINE_TOPIC_LIMITS } from "@/modules/spark/engines/catalog";
+import { MAX_TEST_TOPICS } from "@/modules/spark/engines/catalog";
 import type { TestType } from "@/modules/spark/types";
 
 import { ChoiceChips } from "./ChoiceChips";
@@ -42,7 +42,6 @@ export function TestSetup({
   const [blocked, setBlocked] = useState<string | null>(null);
 
   const info = TEST_TYPES[type];
-  const { max } = ENGINE_TOPIC_LIMITS.test_alternativas;
   const topics = selected.flatMap((id) => options.find((o) => o.topic.id === id)?.topic ?? []);
   const names = topics.map((topic) => topic.title);
 
@@ -66,15 +65,15 @@ export function TestSetup({
 
   return (
     <div className="flex flex-col gap-10">
-      <SetupSection title="¿De qué quieres la prueba?" hint={`Puedes mezclar hasta ${max} temas.`}>
+      <SetupSection title="¿De qué quieres la prueba?" hint={`Puedes mezclar hasta ${MAX_TEST_TOPICS} temas.`}>
         <TopicPicker
           options={options}
           selected={selected}
-          max={max}
+          max={MAX_TEST_TOPICS}
           onChange={setSelected}
           onAdd={(option) => {
             setOptions([option, ...options]);
-            setSelected([...selected, option.topic.id].slice(-max));
+            setSelected([...selected, option.topic.id].slice(-MAX_TEST_TOPICS));
           }}
         />
       </SetupSection>

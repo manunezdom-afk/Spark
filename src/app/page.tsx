@@ -39,7 +39,7 @@ export default function LandingPage() {
               <span className="text-brand-gradient">Entrena.</span>
             </h1>
             <p className="mt-6 max-w-lg text-[18px] leading-relaxed text-ink-secondary md:text-[20px]">
-              Releer da la sensación de saber. Spark te pone a responder, defender y corregir lo que
+              Releer da la sensación de saber. Spark te pone a responder, resolver y corregir lo que
               estudias, hasta que lo sepas de verdad.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -52,11 +52,11 @@ export default function LandingPage() {
 
         <section>
           <h2 className="max-w-2xl text-[34px] font-semibold leading-[1.08] tracking-tight text-ink md:text-[48px]">
-            Siete maneras de poner a prueba lo que sabes
+            Entender, recordar y llegar bien a la prueba
           </h2>
           <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-ink-secondary">
-            Nova, la IA de Spark, te pregunta, te discute, te engaña o se hace pasar por un niño de
-            10 años. Y en una no está: solo tú y lo que recuerdas.
+            Nova, la IA de Spark, te pregunta, te da casos y ejercicios, y corrige lo que respondes.
+            Para recordar, te bastan tus propios apuntes.
           </p>
           <MethodGrid preview className="mt-9 md:gap-4" />
         </section>

@@ -1,36 +1,35 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createSession, getSession, getSessions } from "@/lib/spark/queries";
-import { sessionProblem } from "@/modules/spark/engines/catalog";
+import { METHOD_ENGINES, sessionProblem } from "@/modules/spark/engines/catalog";
 import type { LearningEngine, SparkLearningSession } from "@/modules/spark/types";
 
 import { session } from "./helpers";
 
 describe("sessionProblem", () => {
-  const ask = (engine: string, topic_ids: string[] = ["t1"], persona?: string) =>
-    sessionProblem({ engine: engine as LearningEngine, topic_ids, persona });
-
-  it("pide un personaje para Caso real", () => {
-    expect(ask("roleplay")).toMatch(/personaje/);
-    expect(ask("roleplay", ["t1"], "  ")).toMatch(/personaje/);
-    expect(ask("roleplay", ["t1"], "Inversionista escéptica")).toBeNull();
-  });
+  const ask = (engine: string, topic_ids: string[] = ["t1"]) =>
+    sessionProblem({ engine: engine as LearningEngine, topic_ids });
 
   it("cuida cuántos temas admite cada método", () => {
-    expect(ask("bridge_builder")).toMatch(/al menos 2 temas/);
-    expect(ask("bridge_builder", ["t1", "t1"])).toMatch(/al menos 2 temas/);
-    expect(ask("devils_advocate", ["t1", "t2"])).toMatch(/como máximo 1 tema/);
-    expect(ask("socratic", [])).toMatch(/Elige un tema/);
     expect(ask("socratic")).toBeNull();
+    expect(ask("socratic", [])).toMatch(/Elige un tema/);
+    expect(ask("contrast", ["t1", "t2"])).toBeNull();
+    expect(ask("contrast", ["t1", "t2", "t3"])).toMatch(/Comparar admite como máximo 2 temas/);
+    expect(ask("cloze", ["t1", "t2"])).toMatch(/Completar admite como máximo 1 tema\./);
+    expect(ask("cloze", ["t1", "t1"])).toBeNull();
   });
 
-  it("no abre como sesión una prueba ni un método que no existe", () => {
-    expect(ask("test_alternativas")).toMatch(/Elige un método/);
-    expect(ask("otro")).toMatch(/Elige un método/);
+  it("no abre como sesión una prueba, un método retirado ni uno que no existe", () => {
+    for (const engine of ["test_alternativas", "devils_advocate", "bridge_builder", "roleplay", "otro"]) {
+      expect(ask(engine)).toMatch(/Elige un método/);
+    }
   });
 });
 
-/** Una tabla de sesiones que, como la de producción, no conoce Método Feynman. */
+/** Los métodos que la tabla de producción acepta por su nombre. */
+const KNOWN = ["debugger", "devils_advocate", "bridge_builder", "roleplay", "socratic"];
+
+/** Una tabla de sesiones que, como la de producción, no conoce los métodos nuevos. */
 function oldDatabase() {
   const stored: SparkLearningSession[] = [];
   const query = {
@@ -41,7 +40,7 @@ function oldDatabase() {
     insert: (row: SparkLearningSession) => ({
       select: () => ({
         single: async () => {
-          if (row.engine === "feynman") {
+          if (!KNOWN.includes(row.engine)) {
             return { data: null, error: { code: "23514", message: "violates check constraint" } };
           }
           stored.push({ ...row });
@@ -54,16 +53,19 @@ function oldDatabase() {
   return { db, stored };
 }
 
-describe("Método Feynman sin su migración", () => {
-  it("se guarda con un nombre que la tabla acepta y se lee como Feynman", async () => {
-    const { db, stored } = oldDatabase();
-    const created = await createSession(db, session("s1", { engine: "feynman", status: "active" }));
+describe("los métodos que la tabla no conoce", () => {
+  it.each(METHOD_ENGINES.filter((engine) => !KNOWN.includes(engine)))(
+    "%s se guarda con un nombre que la tabla acepta y se lee como lo que es",
+    async (engine) => {
+      const { db, stored } = oldDatabase();
+      const created = await createSession(db, session("s1", { engine, status: "active" }));
 
-    expect(stored[0].engine).toBe("socratic");
-    for (const read of [created, await getSession(db, "s1"), (await getSessions(db, "user"))[0]]) {
-      expect(read).toMatchObject({ engine: "feynman", persona: null });
-    }
-  });
+      expect(stored[0].engine).toBe("socratic");
+      for (const read of [created, await getSession(db, "s1"), (await getSessions(db, "user"))[0]]) {
+        expect(read).toMatchObject({ engine, persona: null });
+      }
+    },
+  );
 
   it("no toca las demás sesiones ni esconde otros errores", async () => {
     const { db } = oldDatabase();

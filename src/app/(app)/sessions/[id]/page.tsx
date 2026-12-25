@@ -1,13 +1,17 @@
 import { notFound, redirect } from "next/navigation";
 
+import { makeBlanks } from "@/lib/spark/cloze";
 import { getSession, getSessionTurns } from "@/lib/spark/queries";
 import { getSessionTopics } from "@/lib/spark/session-topics";
 import { isTest, sessionHref } from "@/lib/spark/study-plan";
 import { getTopicIdeas } from "@/lib/spark/topic-ideas";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
+import { ClozeExperience } from "@/components/session/experiences/ClozeExperience";
 import { RecallExperience } from "@/components/session/experiences/RecallExperience";
 import { MethodRenderer } from "@/components/session/MethodRenderer";
+
+import { usesNova } from "@/modules/spark/engines/catalog";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Sesión" };
@@ -33,15 +37,18 @@ export default async function SessionPage({ params }: RouteParams) {
     getSessionTopics(db, session),
   ]);
 
-  // De memoria no conversa con Nova: compara con los apuntes del tema.
-  if (session.engine === "recall") {
+  // De memoria y Completar no conversan con Nova: salen de los apuntes del tema.
+  if (!usesNova(session.engine)) {
     const [topic] = topics;
     if (!topic) notFound();
-    return (
+    const ideas = await getTopicIdeas(db, session, topic);
+    return session.engine === "cloze" ? (
+      <ClozeExperience session={session} topic={topic} blanks={makeBlanks(ideas, topic.title)} />
+    ) : (
       <RecallExperience
         session={session}
         topic={topic}
-        ideas={await getTopicIdeas(db, session, topic)}
+        ideas={ideas}
         written={turns.findLast((t) => t.role === "user")?.content ?? null}
       />
     );

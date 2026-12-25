@@ -11,11 +11,14 @@
 
 import type {
   BridgeProposalPayload,
+  ContrastPayload,
   DebuggerPayload,
   DefendVolleyPayload,
   FlashcardPayload,
   GraphNodePayload,
   LearningEngine,
+  OralPayload,
+  PracticePayload,
   RoleplayScenePayload,
   ScorePayload,
   SocraticLayerPayload,
@@ -87,6 +90,45 @@ export function isFeynmanPayload(p: unknown): p is FeynmanPayload {
   return isNum(p.round) && Array.isArray(p.jargon_detected);
 }
 
+const isGrade = (v: unknown) => v === null || isNum(v);
+
+export function isContrastPayload(p: unknown): p is ContrastPayload {
+  if (!isRecord(p) || p.type !== "contrast") return false;
+  if (!isStr(p.concept_a) || !isStr(p.concept_b) || !isStr(p.difference)) return false;
+  return (
+    Array.isArray(p.cases) &&
+    p.cases.every(
+      (c) => isRecord(c) && isStr(c.text) && isStr(c.why) && (c.answer === "a" || c.answer === "b"),
+    )
+  );
+}
+
+export function isPracticePayload(p: unknown): p is PracticePayload {
+  if (!isRecord(p) || p.type !== "practice") return false;
+  return isNum(p.round) && (p.exercise === null || isStr(p.exercise)) && isGrade(p.prior_grade);
+}
+
+export function isOralPayload(p: unknown): p is OralPayload {
+  if (!isRecord(p) || p.type !== "oral") return false;
+  return isNum(p.number) && (p.question === null || isStr(p.question)) && isGrade(p.prior_grade);
+}
+
+/** Textos de una lista; vacía si vino otra cosa. */
+const texts = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter(isStr).map((t) => t.trim()).filter(Boolean) : [];
+
+/** El ejercicio resuelto solo sirve entero: enunciado y pasos. */
+function readExample(v: unknown): PracticePayload["example"] {
+  if (!isRecord(v) || !isStr(v.problem) || !Array.isArray(v.steps)) return null;
+  const steps = v.steps.flatMap((s) =>
+    isRecord(s) && isStr(s.step) && s.step.trim()
+      ? [{ step: s.step.trim(), why: isStr(s.why) ? s.why.trim() : null }]
+      : [],
+  );
+  if (!v.problem.trim() || !steps.length) return null;
+  return { problem: v.problem.trim(), steps, answer: isStr(v.answer) ? v.answer.trim() : null };
+}
+
 export function isScorePayload(p: unknown): p is ScorePayload {
   if (!isRecord(p) || p.type !== "score") return false;
   return isNum(p.score) && isStr(p.feedback);
@@ -130,6 +172,22 @@ export function validatePayloadForEngine(
       return isRoleplayScene(payload) ? payload : null;
     case "feynman":
       return isFeynmanPayload(payload) ? payload : null;
+    case "contrast":
+      return isContrastPayload(payload) ? payload : null;
+    case "practice":
+      return isPracticePayload(payload)
+        ? {
+            ...payload,
+            example: readExample(payload.example),
+            given_steps: texts(payload.given_steps),
+            hint: isStr(payload.hint) ? payload.hint.trim() : null,
+            prior_solution: texts(payload.prior_solution),
+          }
+        : null;
+    case "oral":
+      return isOralPayload(payload)
+        ? { ...payload, prior_expected: texts(payload.prior_expected) }
+        : null;
     default:
       return null;
   }

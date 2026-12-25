@@ -13,9 +13,9 @@ import { activeMinutes, computeStreak } from "@/lib/spark/stats";
 import {
   cardsStep,
   chooseMethods,
-  deckStep,
   isTest,
-  recallStep,
+  methodsFor,
+  methodStep,
   topicLevel,
   trainStep,
   type StudyStep,
@@ -102,8 +102,8 @@ export async function getSessionResult(
   if (weakest && !withoutNova) {
     next.push(...chooseMethods(weakest.level).map((choice) => trainStep(weakest.topic, choice)));
   } else if (weakest) {
-    if (session.engine !== "recall") next.push(recallStep(weakest.topic));
-    if (!next.length) next.push(deckStep(weakest.topic));
+    const { topic } = weakest;
+    next.push(...methodsFor({ ...weakest, due: false }, true).map((choice) => methodStep(topic, choice)));
   }
 
   return {

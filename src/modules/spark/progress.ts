@@ -8,21 +8,20 @@ import { isHintRequest } from "./conversation";
 import { splitSentences } from "./hunt";
 import type {
   BridgeProposalPayload,
-  DebuggerPayload,
   DefendVolleyPayload,
   FeynmanPayload,
   GraphNodePayload,
+  OralPayload,
+  PracticePayload,
   RoleplayScenePayload,
   SocraticLayerPayload,
   SparkSessionTurn,
+  TurnPayload,
 } from "./types";
 
-type PayloadOf<T extends NonNullable<SparkSessionTurn["payload"]>["type"]> = Extract<
-  NonNullable<SparkSessionTurn["payload"]>,
-  { type: T }
->;
+type PayloadOf<T extends TurnPayload["type"]> = Extract<TurnPayload, { type: T }>;
 
-function payloadOf<T extends NonNullable<SparkSessionTurn["payload"]>["type"]>(
+function payloadOf<T extends TurnPayload["type"]>(
   turn: SparkSessionTurn,
   type: T,
 ): PayloadOf<T> | null {
@@ -136,20 +135,24 @@ export function readSocratic(turns: SparkSessionTurn[]): SocraticProgress {
   return progress;
 }
 
-// ── Cazar errores ────────────────────────────────────────────
+// ── Cazar errores y Comparar ─────────────────────────────────
 
-export interface HuntProgress {
-  briefing: DebuggerPayload | null;
-  /** Mensaje con el que el usuario envió su revisión. */
+/** Los métodos de un solo envío: lo que hay que resolver, lo que respondió y la corrección. */
+export interface OneShot<P> {
+  briefing: P | null;
+  /** El mensaje con el que envió su trabajo. */
   report: string | null;
   verdict: string | null;
 }
 
-export function readHunt(turns: SparkSessionTurn[]): HuntProgress {
-  const progress: HuntProgress = { briefing: null, report: null, verdict: null };
+function readOneShot<T extends "debugger" | "contrast">(
+  turns: SparkSessionTurn[],
+  type: T,
+): OneShot<PayloadOf<T>> {
+  const progress: OneShot<PayloadOf<T>> = { briefing: null, report: null, verdict: null };
   for (const turn of turns) {
     if (turn.role === "assistant" && !progress.briefing) {
-      progress.briefing = payloadOf(turn, "debugger");
+      progress.briefing = payloadOf(turn, type);
     } else if (turn.role === "user" && progress.briefing && !progress.report) {
       progress.report = turn.content;
     } else if (turn.role === "assistant" && progress.report && !progress.verdict) {
@@ -158,6 +161,67 @@ export function readHunt(turns: SparkSessionTurn[]): HuntProgress {
   }
   return progress;
 }
+
+export const readHunt = (turns: SparkSessionTurn[]) => readOneShot(turns, "debugger");
+export const readContrast = (turns: SparkSessionTurn[]) => readOneShot(turns, "contrast");
+
+// ── Resolver ejercicios y Examen oral ────────────────────────
+
+export const PRACTICE_ROUNDS = ["Con ejemplo", "Con menos ayuda", "Por tu cuenta"] as const;
+export const ORAL_QUESTIONS = ["Pregunta 1", "Pregunta 2", "Pregunta 3", "Pregunta 4"] as const;
+
+/** Lo que pide Nova en un turno, lo que respondió y cómo lo corrigió en el siguiente. */
+export interface Round<P> {
+  number: number;
+  /** El bloque con lo que se pide; null si no llegó, y entonces vale el texto. */
+  asked: P | null;
+  text: string;
+  answer: string | null;
+  review: { text: string; payload: P | null } | null;
+}
+
+export interface Rounds<P> {
+  past: Round<P>[];
+  open: Round<P> | null;
+  /** Nova ya corrigió la última respuesta: no queda nada por contestar. */
+  closed: boolean;
+}
+
+function readRounds<T extends "practice" | "oral">(
+  turns: SparkSessionTurn[],
+  type: T,
+  total: number,
+): Rounds<PayloadOf<T>> {
+  const progress: Rounds<PayloadOf<T>> = { past: [], open: null, closed: false };
+  for (const turn of turns) {
+    if (turn.role === "user") {
+      if (progress.open) progress.past.push({ ...progress.open, answer: turn.content });
+      progress.open = null;
+      continue;
+    }
+    if (turn.role !== "assistant" || turn.payload?.type === "score") continue;
+
+    const payload = payloadOf(turn, type);
+    const last = progress.past.at(-1);
+    if (last && !last.review) last.review = { text: turn.content, payload };
+    progress.closed = progress.past.length >= total;
+    progress.open = progress.closed
+      ? null
+      : {
+          number: progress.past.length + 1,
+          asked: payload,
+          text: turn.content,
+          answer: null,
+          review: null,
+        };
+  }
+  return progress;
+}
+
+export const readPractice = (turns: SparkSessionTurn[]): Rounds<PracticePayload> =>
+  readRounds(turns, "practice", PRACTICE_ROUNDS.length);
+export const readOral = (turns: SparkSessionTurn[]): Rounds<OralPayload> =>
+  readRounds(turns, "oral", ORAL_QUESTIONS.length);
 
 // ── Defender postura ─────────────────────────────────────────
 

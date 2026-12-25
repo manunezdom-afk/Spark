@@ -85,11 +85,34 @@ const EVAL_CRITERIA: Record<LearningEngine, string> = {
 2. Persistencia: ¿lo intentó cuando la pregunta era difícil?
 3. Construcción propia: ¿elaboró ideas suyas o recitó definiciones?`,
 
+  feynman: `1. Sencillez: ¿lo explicó sin tecnicismos o aclarando los que usó?
+2. Ejemplos: ¿usó comparaciones cotidianas que ayudan a entender?
+3. Exactitud: ¿lo que explicó es correcto y toca lo esencial?`,
+
+  contrast: `1. Criterio: ¿cuántos casos clasificó bien? (están en su mensaje; los correctos, en «Datos del turno»)
+2. La diferencia: ¿la que escribió separa las dos ideas de verdad, o describe solo una?
+3. Precisión: ¿usa bien los nombres y las características de cada idea?
+Las líneas «Caso N» las escribe la app, no quien estudia. Lo suyo es la diferencia con sus palabras.`,
+
+  practice: `1. Procedimiento: ¿eligió y siguió los pasos correctos?
+2. Exactitud: ¿llegó al resultado o a la conclusión correcta?
+3. Autonomía: ¿se sostuvo cuando ya no tenía el ejemplo ni los pasos hechos? El último ejercicio pesa más que el primero.`,
+
+  oral: `1. Contenido: ¿dijo lo que se esperaba en cada pregunta? (compáralo con \`prior_expected\` en «Datos del turno»)
+2. Exactitud: ¿lo que dijo es correcto?
+3. Desarrollo: ¿explicó y justificó, o soltó palabras clave?
+Pudo responder dictando: no evalúes la ortografía, las muletillas ni el orden de las frases.`,
+
   debugger: `1. Detección: ¿cuántos de los errores plantados encontró? (compáralos con «Datos del turno»)
 2. Precisión: ¿evitó marcar como error lo que estaba bien?
 3. Diagnóstico, solo si anotó algún porqué: ¿era correcto?
 Anotar el porqué es opcional: si no lo hizo, no resta ni se menciona. Las oraciones de su revisión las copia la app, no quien estudia.`,
 
+  // De memoria y Completar no usan a Nova.
+  recall: '',
+  cloze: '',
+
+  // Ya no se ofrecen: es para terminar una sesión que quedó abierta.
   devils_advocate: `1. Solidez: ¿defendió con razones y evidencia, no con repeticiones?
 2. Manejo de la objeción: ¿respondió a lo que se le planteó?
 3. Honestidad intelectual: ¿reconoció lo que era cierto en la objeción?`,
@@ -102,12 +125,7 @@ Anotar el porqué es opcional: si no lo hizo, no resta ni se menciona. Las oraci
 2. Lectura de la situación: ¿respondió a lo que necesitaba la otra persona?
 3. Decisión: ¿tomó una posición concreta y la defendió?`,
 
-  feynman: `1. Sencillez: ¿lo explicó sin tecnicismos o aclarando los que usó?
-2. Ejemplos: ¿usó comparaciones cotidianas que ayudan a entender?
-3. Exactitud: ¿lo que explicó es correcto y toca lo esencial?`,
-
-  // De memoria no usa a Nova. Las pruebas se corrigen en /api/tests/submit.
-  recall: '',
+  // Las pruebas se corrigen en /api/tests/submit.
   test_alternativas: '',
   test_desarrollo: '',
 };

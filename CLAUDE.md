@@ -22,8 +22,9 @@ Spark es la app de aprendizaje activo del ecosistema FOCUS OS. Vive junto a Focu
 - **Modelos** (en `lib/ai/claude.ts`):
   - Sesiones y su nota final: `COACH_MODEL` (`claude-sonnet-4-6`)
   - Pruebas, tarjetas, preguntas a Nova y nombre de los temas: `FAST_MODEL` (`claude-haiku-4-5-20251001`)
-- **JSON payloads:** el modelo emite ` ```json …``` ` al final de cada turn assistant. `extractJsonPayload` (en `lib/streaming/sse.ts`) lo parsea server-side y `payload-guards.ts` lo valida. Si falta o llega roto, se pide ese bloque una vez más; si tampoco llega, se guarda el turn sin payload y la conversación sigue (en Cazar errores no: sin los errores no hay nada que revisar).
+- **JSON payloads:** el modelo emite ` ```json …``` ` al final de cada turn assistant. `extractJsonPayload` (en `lib/streaming/sse.ts`) lo parsea server-side y `payload-guards.ts` lo valida. Si falta o llega roto, se pide ese bloque una vez más; si tampoco llega, se guarda el turn sin payload y la conversación sigue (en Cazar errores y en Comparar no: sin los errores o los casos no hay nada que hacer).
 - **El paso lo lleva Spark, no la IA.** `modules/spark/steps.ts` calcula qué turno toca y se lo dice a Nova en una línea `<turno>` al final del último mensaje, que no se guarda. `fitToStep` descarta el bloque que no es de ese paso: con la IA real, Nova repetía la pregunta o no cerraba. Si cambian los turnos de un método, cambian ahí, en `prompts/master-system.ts` y en `progress.ts`.
+- **Métodos que se ofrecen y métodos retirados:** `METHOD_GROUPS` (en `modules/spark/engines/catalog.ts`) dice cuáles se ofrecen. `devils_advocate`, `bridge_builder` y `roleplay` ya no, pero sus sesiones viejas se abren y se terminan: no borrar su pantalla ni sus pasos. `recall` y `cloze` no usan a Nova (`usesNova`): se corrigen contra los apuntes en `/api/sessions/[id]/recall`.
 - **La sesión la manda el servidor.** Cada mensaje dice cuántos turns conoce la pantalla (`known`). `planMessage` (en `modules/spark/conversation.ts`) decide si se guarda, si solo falta la respuesta o si la pantalla iba atrasada (volver atrás, conexión cortada, otro dispositivo). Nunca guardar como respuesta algo que el usuario no escribió.
 - **Apuntes largos:** nunca van enteros a Nova. En una sesión, `getSessionTopics` (en `lib/spark/session-topics.ts`) deja en `summary` solo la parte que toca y en `part` cuál es. En lo demás, pasar por `clipMaterial`, `spreadMaterial` o `findMaterial`. `getTopics` no trae el texto: solo `has_notes`.
 - **Navegadores:** el piso es iOS 15.4. Una expresión con `(?<=…)` o `(?<!…)` impide abrir la pantalla entera antes de iOS 16.4; ESLint la rechaza.
@@ -47,7 +48,6 @@ Spark es la app de aprendizaje activo del ecosistema FOCUS OS. Vive junto a Focu
 - Push real / cron de daily-reviews → lo reemplaza el plan del día en `/dashboard`
 - Command palette ⌘K
 - Push activo Kairos → Spark (hoy es pull-only desde el snapshot; Kairos no notifica cuando hay topics nuevos)
-- Force-directed graph para Bridge Builder (lista jerárquica en su lugar)
 - Capacitor / iOS nativo
 
 ## Convenciones de código

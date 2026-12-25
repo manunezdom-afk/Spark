@@ -19,12 +19,12 @@ import {
   deckStep,
   endsWithoutNova,
   isTest,
+  memoryMethods,
   methodsFor,
+  methodStep,
   rankTopics,
-  recallStep,
   resumeStep,
   stepKey,
-  trainStep,
   type StudyStep,
 } from "@/lib/spark/study-plan";
 import { nextReviewLabel, topicStage } from "@/lib/spark/topic-status";
@@ -45,7 +45,7 @@ import { TopicNotes } from "@/components/topics/TopicNotes";
 import { StepHero } from "@/components/training/StepHero";
 import { StepRow } from "@/components/training/StepRow";
 
-import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
+import { ENGINE_LABELS, usesNova } from "@/modules/spark/engines/catalog";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Tema" };
@@ -91,10 +91,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
   const cardsDue = cards.filter((c) => isDue(c, today)).length;
 
   // La página ya es del tema: cada paso se titula con su método.
-  const methods = methodsFor({ topic, level, due }, nova.out).map((choice) => ({
-    ...trainStep(topic, choice),
-    title: ENGINE_LABELS[choice.engine],
-  }));
+  const methods = methodsFor({ topic, level, due }, nova.out).map((choice) => methodStep(topic, choice));
   const open = sessions.find(
     (s) => s.status === "active" && (!nova.out || endsWithoutNova(s.engine)),
   );
@@ -102,7 +99,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
     ...(open ? [{ ...resumeStep(open, [topic]), title: ENGINE_LABELS[open.engine] }] : []),
     ...methods,
   ];
-  const suggested = [next, ...others].some((step) => step.engine === "recall");
+  const memorized = [next, ...others].some((step) => step.engine && !usesNova(step.engine));
   const test: StudyStep = {
     kind: "link",
     title: "Hazte una prueba",
@@ -115,7 +112,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
   const also: StudyStep[] = [
     cardsDue ? cardsStep(cardsDue, { topicId: id }) : nova.out && deckStep(topic),
     ...others,
-    !suggested && recallStep(topic),
+    !memorized && methodStep(topic, memoryMethods(topic, level.score)[0]),
     !nova.out && test,
   ].filter((step) => step !== false);
 

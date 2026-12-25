@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { SessionSetup } from "@/components/setup/SessionSetup";
 import { TryExampleButton } from "@/components/training/TryExampleButton";
 
-import { ENGINE_TOPIC_LIMITS, METHOD_ENGINES } from "@/modules/spark/engines/catalog";
+import { MAX_TOPICS, METHOD_ENGINES } from "@/modules/spark/engines/catalog";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Entrenar" };
@@ -31,14 +31,14 @@ export default async function NewSessionPage({ searchParams }: PageProps) {
     getNovaAccess(db, user),
   ]);
   const engine = METHOD_ENGINES.find((e) => e === params.engine) ?? null;
-  const { min, max } = ENGINE_TOPIC_LIMITS[engine ?? "bridge_builder"];
+  const max = engine ? MAX_TOPICS[engine] : Math.max(...Object.values(MAX_TOPICS));
   const requested = requestedTopics(params.topic, options, max);
-  // Sin elección previa entran los que más lo necesitan: se empieza con un toque.
-  const suggested = options.slice(0, engine ? min : 1).map((o) => o.topic.id);
+  // Sin elección previa entra el que más lo necesita: se empieza con un toque.
+  const suggested = options.slice(0, 1).map((o) => o.topic.id);
 
   return (
     <div className="mx-auto w-full max-w-3xl animate-fade-up px-4 py-6 md:p-12">
-      <PageHeader title="Entrenar" description="Elige un tema y cómo quieres pensarlo." />
+      <PageHeader title="Entrenar" description="Elige un tema y cómo quieres estudiarlo." />
       <UsageNotice nova={nova} className="mb-6" />
       <SessionSetup
         options={options}

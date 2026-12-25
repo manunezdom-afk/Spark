@@ -18,7 +18,7 @@ export function UsageMeter({ usage }: { usage: AiUsage }) {
         <div className="h-full rounded-full bg-gradient-spark" style={{ width: `${(left / limit) * 100}%` }} />
       </div>
       <p className="mt-3 text-[14px] text-ink-secondary">
-        Una sesión usa unas seis. Repasar tarjetas no gasta ninguna, y mañana se renuevan.
+        Una sesión usa entre dos y seis. De memoria, Completar y las tarjetas no gastan ninguna, y mañana se renuevan.
       </p>
     </div>
   );

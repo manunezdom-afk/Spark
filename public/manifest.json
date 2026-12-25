@@ -1,7 +1,7 @@
 {
   "name": "Spark — No memorizas: entrenas",
   "short_name": "Spark",
-  "description": "Entrena lo que estudias con siete métodos de aprendizaje activo.",
+  "description": "Entrena lo que estudias: responde, resuelve y recuerda sin mirar.",
   "start_url": "/dashboard",
   "display": "standalone",
   "orientation": "portrait",

@@ -203,14 +203,27 @@ const LABELLED = /^([^:=—–]{2,60}?)\s*(?::| = | — | – | - )\s*(\S.{7,})$
 const DEFINES =
   /^((?:(?:el|la|los|las)\s+)?[^,.:;()]{3,60}?)\s+(es|son|fue|fueron|significa)\s+(\S.{9,})$/i;
 /** Comienzos que no nombran nada: «Esto es…», «Una de las causas es…». */
-const VAGUE = /^(?:lo|esto|eso|ese|esa|este|esta|estos|estas|otro|otra|su|sus|una?|uno|no|si|cuando|también|además|aquí|así|cada|todo|toda|en|por|para|con|hay|se|que|y)\b/i;
+const VAGUE = /^(?:(?:el|la|los|las)\s+)?(?:lo|esto|eso|ese|esa|este|esta|estos|estas|otro|otra|su|sus|una?|uno|no|si|cuando|también|además|aquí|así|cada|todo|toda|en|por|para|con|hay|se|que|y)\b/i;
 
 const upperFirst = (text: string) => text[0].toUpperCase() + text.slice(1);
 const lowerFirst = (text: string) =>
   // «ADN» o «Chile» se quedan como están; «La metafase» pasa a «la metafase».
   /^(?:El|La|Los|Las)\s/.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
 
-function definedTerm(idea: string): Definition | null {
+/** «Ventajas: …», «Fase 1: …» o «La última etapa es…» no nombran lo que definen. */
+const DULL = new Set(
+  "anterior anteriores aspecto aspectos basico basica capitulo caracteristica caracteristicas caso casos causa causas clase clasificacion clave cosa cosas consecuencia consecuencias cuarta cuarto desventaja desventajas diferencia diferencias diferente diferentes distinta distintas distinto distintos efecto efectos ejemplo ejemplos elemento elementos etapa etapas factor factores fase fases final finales forma formas funcion funciones general generales gran grande grandes idea ideas importancia importante importantes manera maneras momento nivel niveles nueva nuevas nuevo nuevos objetivo objetivos parte partes paso pasos persona personas primer primera primeras primeros principal principales problema problemas proceso procesos propiedad propiedades punto puntos quinta quinto razon razones relacion requisito requisitos resultado resultados segunda segundas segundo segundos siguiente siguientes tema temas tercer tercera tercero tipos total ultima ultimas ultimo ultimos unidad ventaja ventajas".split(" "),
+);
+
+const isDull = (word: string) => DULL.has(word) || STOPWORDS.has(word) || COMMON.has(word);
+
+export function definedTerm(idea: string): Definition | null {
+  const definition = readDefinition(idea);
+  const named = definition && plainText(definition.term).split(" ").some((w) => !isDull(w) && !/^\d+$/.test(w));
+  return named ? definition : null;
+}
+
+function readDefinition(idea: string): Definition | null {
   const labelled = LABELLED.exec(idea);
   if (labelled && labelled[1].split(/\s+/).length <= 6) {
     const [, term, answer] = labelled;
@@ -230,23 +243,47 @@ function definedTerm(idea: string): Definition | null {
 
 const isDefinition = (idea: string) => definedTerm(idea) !== null;
 
-/** Lo que más dice de una idea: una fecha, un nombre propio o la palabra más larga. */
-function keyWord(idea: string, topicTitle: string): string | null {
-  const title = new Set(words(topicTitle));
+/** Lo que viene detrás casi siempre es un sustantivo: lo que conviene preguntar. */
+const DETERMINERS = new Set("el la los las un una unos unas del al su sus de".split(" "));
+/** Un nombre de varias palabras va entero («Director Supremo», «Carlos V») y un decimal también. */
+const TOKENS = /\p{Lu}\p{L}*(?: \p{Lu}\p{L}*)+|\d+(?:[.,]\d+)+|[\p{L}\p{N}]+/gu;
+const NUMBER = /^\d[\d.,]*$/;
+const ACRONYM = /^\p{Lu}[\p{Lu}\d]+$/u;
+
+/** Cuánto vale la pena preguntar por una palabra; 0 si no dice nada. */
+function askWeight(word: string, before: string): number {
+  if (NUMBER.test(word)) return /\d{3}/.test(word) ? 24 : word.length > 1 ? 15 : 0;
+  if (ACRONYM.test(word)) return 14;
+  const plain = plainText(word);
+  if (word.length < 4 || isDull(plain) || /mente$/.test(plain)) return 0;
+  const name = /^\p{Lu}/u.test(word) ? 6 : 0;
+  const noun = DETERMINERS.has(before) ? 4 : 0;
+  // «dividirse», «hacerlo»: el verbo no es lo que hay que recordar.
+  const verb = !name && /(?:ar|er|ir)(?:se|l[aeo]s?)$/.test(plain) ? 6 : 0;
+  return Math.max(0, Math.min(word.length, 14) + name + noun - verb);
+}
+
+/**
+ * Lo que más dice de una idea: una fecha, un nombre propio o el concepto más
+ * largo. No cuentan el nombre del tema ni lo que ya se usó (`known`).
+ */
+export function keyWord(idea: string, topicTitle: string, known: string[] = []): string | null {
+  const given = new Set(words([topicTitle, ...known].join(" ")));
   let best: string | null = null;
   let bestWeight = 0;
-  // Un nombre de varias palabras va entero: «Director Supremo», «Código Penal».
-  for (const match of idea.matchAll(/\p{Lu}[\p{L}]+(?: \p{Lu}[\p{L}]+)+|[\p{L}\p{N}]+/gu)) {
-    const word = match[0];
-    const plain = plainText(word);
-    const year = /^\d{3,}$/.test(word);
-    if (!match.index || (word.length < 4 && !/^\d{2,}$/.test(word))) continue;
-    if (STOPWORDS.has(plain) || COMMON.has(plain) || words(word).every((w) => title.has(w))) continue;
-    const weight = year ? 24 : Math.min(word.length, 14) + (/^\p{Lu}/u.test(word) ? 6 : 0);
-    if (weight > bestWeight) {
-      best = word;
-      bestWeight = weight;
+  let before = "";
+  for (const { 0: token, index } of idea.matchAll(TOKENS)) {
+    // La primera palabra va en mayúscula aunque no sea un nombre: no cuenta.
+    const word = index ? token : token.split(" ").slice(1).join(" ");
+    const own = words(word);
+    if (word && !(own.length && own.every((w) => given.has(w)))) {
+      const weight = askWeight(word, before);
+      if (weight > bestWeight) {
+        best = word;
+        bestWeight = weight;
+      }
     }
+    before = token.toLowerCase();
   }
   return best;
 }

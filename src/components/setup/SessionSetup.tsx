@@ -12,17 +12,15 @@ import { Button } from "@/components/ui/button";
 
 import {
   ENGINE_LABELS,
-  ENGINE_TOPIC_LIMITS,
+  MAX_TOPICS,
   METHOD_MINUTES,
   usesNova,
   type MethodEngine,
 } from "@/modules/spark/engines/catalog";
-import { ROLEPLAY_SCENARIOS } from "@/modules/spark/engines/scenarios";
 import type { SessionIntensity, SessionObjective } from "@/modules/spark/types";
 
 import { ChoiceChips } from "./ChoiceChips";
 import { MethodPicker } from "./MethodPicker";
-import { ScenarioPicker, type Scene } from "./ScenarioPicker";
 import { SetupBar } from "./SetupBar";
 import { SetupSection } from "./SetupSection";
 import { TopicPicker } from "./TopicPicker";
@@ -59,41 +57,30 @@ export function SessionSetup({
   const [selected, setSelected] = useState(initialTopics);
   const [chosen, setChosen] = useState(initialEngine);
   const [noteIds, setNoteIds] = useState<Set<string>>(new Set());
-  const [scene, setScene] = useState<Scene>(ROLEPLAY_SCENARIOS[0]);
   const [objective, setObjective] = useState<SessionObjective>();
   const [intensity, setIntensity] = useState<SessionIntensity>();
 
   const topics = selected.flatMap((id) => options.find((o) => o.topic.id === id) ?? []);
   const recommended: MethodEngine | null =
     topics.length > 1 && !withoutNova
-      ? "bridge_builder"
+      ? "contrast"
       : topics[0]
         ? methodsFor(topics[0], withoutNova)[0].engine
         : null;
   const engine = chosen ?? recommended ?? "socratic";
-  const { min, max } = ENGINE_TOPIC_LIMITS[engine];
+  const max = MAX_TOPICS[engine];
   // Los que sobran para este método no se pierden: vuelven si cambia.
   const used = topics.slice(0, max);
   const single = used.length === 1 ? used[0].topic : null;
 
   // Ajustar es decirle a Nova cómo preguntar.
   const adjustable = usesNova(engine);
-  const detail =
-    engine === "recall" && single && !hasNotes(single)
-      ? `${ENGINE_LABELS.recall} · al final pegas tus apuntes`
-      : `${ENGINE_LABELS[engine]} · ${METHOD_MINUTES[engine]} min`;
-
-  const missing = min - used.length;
-  const problem =
-    missing > 0
-      ? used.length
-        ? "Elige otro tema para conectar"
-        : min > 1
-          ? `Elige ${min} temas para conectar`
-          : "Elige un tema"
-      : engine === "roleplay" && !scene.persona.trim()
-        ? "Escribe con quién hablas"
-        : null;
+  const needsNotes = !adjustable && single && !hasNotes(single);
+  const detail = `${ENGINE_LABELS[engine]} · ${
+    needsNotes
+      ? `${engine === "recall" ? "al final" : "primero"} pegas tus apuntes`
+      : `${METHOD_MINUTES[engine]} min`
+  }`;
 
   const pick = (ids: string[]) => {
     setSelected(ids);
@@ -103,8 +90,8 @@ export function SessionSetup({
   return (
     <div className="flex flex-col gap-10">
       <SetupSection
-        title={min > 1 ? "¿Qué temas quieres conectar?" : "¿Qué quieres entrenar?"}
-        hint={max > 1 ? (min > 1 ? `Elige de ${min} a ${max}.` : `Puedes combinar hasta ${max}.`) : undefined}
+        title="¿Qué quieres entrenar?"
+        hint={max > 1 ? `Puedes combinar hasta ${max}.` : undefined}
       >
         <TopicPicker
           options={options}
@@ -148,12 +135,6 @@ export function SessionSetup({
         </Link>
       </SetupSection>
 
-      {engine === "roleplay" && (
-        <SetupSection title="¿Con quién vas a hablar?">
-          <ScenarioPicker onChange={setScene} />
-        </SetupSection>
-      )}
-
       {adjustable && (
         <details className="group rounded-3xl border border-black/[0.06] bg-white/80">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-3xl px-5 py-4 text-[15px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
@@ -180,22 +161,18 @@ export function SessionSetup({
       )}
 
       <SetupBar
-        title={problem ?? used.map((o) => o.topic.title).join(" + ")}
+        title={used.map((o) => o.topic.title).join(" + ") || "Elige un tema"}
         detail={detail}
       >
         <Button
           variant="spark"
           size="lg"
-          disabled={Boolean(problem) || busy}
+          disabled={!used.length || busy}
           onClick={() =>
             void start({
               engine,
               topicIds: used.map((o) => o.topic.id),
               noteIds: noteIds.size ? [...noteIds] : undefined,
-              ...(engine === "roleplay" && {
-                persona: scene.persona.trim(),
-                scenario: scene.scenario.trim() || undefined,
-              }),
               ...(adjustable && { objective, intensity }),
             })
           }

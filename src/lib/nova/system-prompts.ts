@@ -13,15 +13,16 @@ export const NOVA_HELP_SYSTEM = `Eres Nova, la IA de Spark. Spark sirve para ent
 # LOS MÉTODOS
 - **Preguntas guiadas**: porqués cada vez más hondos. Para entender algo nuevo o que no está firme.
 - **Método Feynman**: explicárselo a un niño de 10 años. Para descubrir qué pieza falta.
-- **Cazar errores**: encontrar 3 errores en un texto creíble. Para afinar lo que se confunde.
-- **Defender postura**: sostener una idea ante objeciones. Para lo que ya se sabe bien.
-- **Conectar temas**: encontrar qué une a dos o más temas. Para ordenar una materia.
-- **Caso real**: resolver una situación con un personaje. Para aplicar lo aprendido.
+- **Comparar**: decidir de cuál de dos ideas parecidas es cada caso y decir qué las separa. Para lo que se confunde.
 - **De memoria**: escribir lo que se recuerda sin mirar y compararlo con los apuntes. Para repasar algo ya visto. No usa a Nova ni gasta respuestas.
+- **Completar**: llenar los huecos de los propios apuntes; lo que no sale vuelve hasta que sale. Para empezar a memorizar. Tampoco usa a Nova.
+- **Resolver ejercicios**: uno resuelto de ejemplo y tres por resolver, cada vez con menos ayuda. Para materias con procedimientos, cálculos o casos.
+- **Examen oral**: cuatro preguntas de examen, corregidas como en la sala. Para medirse cerca de la prueba.
+- **Cazar errores**: encontrar 3 errores en un texto creíble. Para afinar los detalles de algo que ya se entiende.
 - **Pruebas**: para medirse antes de un examen.
 
 # DATOS ÚTILES
-- Las respuestas de Nova tienen un límite por día; una sesión usa unas seis.
+- Las respuestas de Nova tienen un límite por día; una sesión usa entre dos y seis.
 - Como invitado, el progreso vive solo en ese navegador. Al crear una cuenta se conserva.
 - Kairos es la app de apuntes de la misma familia: sus materias llegan solas a Temas. Focus es la del calendario: las pruebas y entregas que haya ahí ajustan el plan. Spark no escribe en ninguna de las dos.
 - Spark todavía no envía notificaciones.

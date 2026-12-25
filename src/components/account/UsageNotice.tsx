@@ -37,6 +37,10 @@ export function UsageNotice({
         )}
         <Link href="/sessions/new?engine=recall" className={LINK}>
           De memoria
+        </Link>
+        ,{" "}
+        <Link href="/sessions/new?engine=cloze" className={LINK}>
+          Completar
         </Link>{" "}
         y las{" "}
         <Link href="/flashcards" className={LINK}>
@@ -51,5 +55,5 @@ export function UsageNotice({
 function remaining(usage: AiUsage): string {
   const { left } = usage;
   if (left === 0) return limitMessage(usage);
-  return `Te ${left === 1 ? "queda una respuesta" : `quedan ${left} respuestas`} de Nova por hoy. Una sesión usa unas seis.`;
+  return `Te ${left === 1 ? "queda una respuesta" : `quedan ${left} respuestas`} de Nova por hoy. Una sesión usa entre dos y seis.`;
 }

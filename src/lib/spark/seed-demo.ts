@@ -6,7 +6,7 @@ import { deleteTopics } from "./queries";
 
 /**
  * Temas de ejemplo con material de verdad, para probar los métodos sin tener
- * apuntes a mano. Se pueden unir entre sí en «Conectar temas».
+ * apuntes a mano.
  */
 const DEMO_TOPICS = [
   {

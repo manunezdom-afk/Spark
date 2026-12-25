@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { clozeFeedback } from "@/lib/spark/cloze";
 import { saveLearningOutcome } from "@/lib/spark/outcome";
 import {
   appendTurn,
@@ -11,12 +12,16 @@ import {
 import { ideaCard, readIdeas, recallFeedback, recallScore } from "@/lib/spark/recall";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { MAX_ANSWER_CHARS } from "@/modules/spark/conversation";
+import type { LearningEngine } from "@/modules/spark/types";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
-/** La sesión «De memoria» de quien la pide, o por qué no se puede usar. */
+/** Los métodos que se resuelven con los apuntes, sin Nova. */
+const BY_MEMORY: LearningEngine[] = ["recall", "cloze"];
+
+/** La sesión de quien la pide, o por qué no se puede usar. */
 async function ownSession({ params }: RouteContext) {
   const { id } = await params;
   const db = await getSupabaseServerClient();
@@ -24,13 +29,13 @@ async function ownSession({ params }: RouteContext) {
   if (!user) return fail("Tu sesión expiró. Vuelve a entrar.", 401);
 
   const session = await getSession(db, id);
-  if (!session || session.user_id !== user.id || session.engine !== "recall") {
+  if (!session || session.user_id !== user.id || !BY_MEMORY.includes(session.engine)) {
     return fail("Sesión no encontrada", 404);
   }
   return { db, user, session };
 }
 
-/** Guarda lo que la persona recordó: si se va, al volver sigue ahí. */
+/** De memoria: guarda lo que la persona recordó. Si se va, al volver sigue ahí. */
 export async function PUT(request: NextRequest, context: RouteContext) {
   const own = await ownSession(context);
   if (own instanceof NextResponse) return own;
@@ -85,7 +90,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         type: "score",
         score: recallScore(ideas),
         breakdown: [],
-        feedback: recallFeedback(ideas),
+        feedback: session.engine === "cloze" ? clozeFeedback(ideas) : recallFeedback(ideas),
         ideas,
       },
       errors: [],

@@ -27,6 +27,7 @@ import {
   currentStep,
   expectsPayload,
   fitToStep,
+  isOneShot,
   needsRepair,
   stepNote,
 } from "@/modules/spark/steps";
@@ -69,7 +70,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   if (session.status !== "active") {
     return NextResponse.json({ error: "La sesión ya finalizó" }, { status: 409 });
   }
-  // Las pruebas y De memoria tienen sus propias rutas.
+  // Las pruebas y los métodos sin Nova tienen sus propias rutas.
   if (isTest(session.engine) || !usesNova(session.engine)) {
     return NextResponse.json({ error: "Esta sesión no se responde aquí." }, { status: 400 });
   }
@@ -226,9 +227,9 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       }
 
       const displayText = stripJsonBlock(accumulated);
-      // Los demás métodos se defienden solo con el texto; Cazar errores, sin el
-      // bloque, no tiene nada que revisar.
-      const unusable = engine === "debugger" && expectsPayload(engine, step);
+      // Los demás métodos se defienden solo con el texto; Cazar errores y
+      // Comparar, sin el bloque, no tienen nada que mostrar.
+      const unusable = isOneShot(engine) && expectsPayload(engine, step);
       if (!payload && (unusable || !displayText)) {
         throw new UserFacingError("La respuesta de Nova llegó incompleta. Intenta de nuevo.");
       }

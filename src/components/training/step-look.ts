@@ -20,11 +20,17 @@ export function stepMeta(step: StudyStep, label: string): string {
     .join(" · ");
 }
 
+/** Las tarjetas no son un método con sesión, pero se ven como uno. */
+export const CARDS_LOOK: StepLook = {
+  Icon: Layers,
+  accent: "#FF8A4C",
+  ink: "#B4521D",
+  label: "Repaso de tarjetas",
+};
+
 /** Ícono, color y nombre de un paso según su método. */
 export function stepLook(step: Pick<StudyStep, "engine">): StepLook {
-  if (!step.engine) {
-    return { Icon: Layers, accent: "#FF8A4C", ink: "#B4521D", label: "Repaso de tarjetas" };
-  }
+  if (!step.engine) return CARDS_LOOK;
   const { Icon, accent, ink } = getEngineTheme(step.engine);
   return isTest(step.engine)
     ? { Icon: ClipboardList, accent, ink, label: "Prueba" }

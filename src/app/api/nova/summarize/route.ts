@@ -47,7 +47,7 @@ Reglas:
 Revisa el material y el dominio del usuario, y devuelve:
 - 2 a 4 puntos donde el usuario probablemente tenga huecos (basado en el material y/o errores conocidos).
 - Para cada punto, una pregunta concreta que ataque ese hueco.
-- Cierra con qué método de Spark conviene usar (Preguntas guiadas / Cazar errores / Defender postura / Conectar temas / Caso real / Método Feynman / De memoria / Prueba).
+- Cierra con qué método de Spark conviene usar (Preguntas guiadas / Método Feynman / Comparar / De memoria / Completar / Resolver ejercicios / Examen oral / Cazar errores / Prueba).
 
 Español neutro con "tú". Sin emojis. Sin enumeración numerada larga.`,
 };

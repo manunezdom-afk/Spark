@@ -4,9 +4,17 @@
 
 import { plainText } from "@/lib/utils/text";
 
+import { usableContrast } from "./contrast";
 import { isHintRequest } from "./conversation";
 import { HUNT_ERRORS, keepRealErrors } from "./hunt";
-import type { LearningEngine, SocraticLayerPayload, SparkSessionTurn, TurnPayload } from "./types";
+import type {
+  LearningEngine,
+  OralPayload,
+  PracticePayload,
+  SocraticLayerPayload,
+  SparkSessionTurn,
+  TurnPayload,
+} from "./types";
 
 /** Lo que hace Nova en cada turno, en orden. El último cierra la sesión. */
 const SCRIPTS: Record<LearningEngine, readonly string[]> = {
@@ -17,10 +25,38 @@ const SCRIPTS: Record<LearningEngine, readonly string[]> = {
     "Capa 4, síntesis: pídele la regla mínima que se sostiene con todo lo anterior.",
     "Cierre: la regla que construyó y las brechas que quedaron. Sin preguntas.",
   ],
+  feynman: [
+    "Ronda 1: pídele que te explique el tema.",
+    "Ronda 2: una pregunta nueva sobre lo que quedó sin explicar.",
+    "Ronda 3: otra pregunta nueva.",
+    "Ronda 4, cierre: cuenta lo que entendiste. Sin preguntas.",
+  ],
+  contrast: [
+    "Las dos ideas que se confunden y los casos para distinguirlas.",
+    "El cierre: corrige su diferencia y los casos que falló, sin bloque JSON.",
+  ],
+  practice: [
+    "Ejercicio 1, con ejemplo: uno resuelto paso a paso y otro parecido, ya empezado.",
+    "Corrige el ejercicio 1 y da el ejercicio 2, con menos ayuda.",
+    "Corrige el ejercicio 2 y da el ejercicio 3, sin pasos hechos y con un cambio.",
+    "Cierre: corrige el ejercicio 3 y haz el balance. Sin ejercicios nuevos.",
+  ],
+  oral: [
+    "Pregunta 1 de 4.",
+    "Corrige la respuesta 1 y haz la pregunta 2 de 4, de otra parte del material.",
+    "Corrige la respuesta 2 y haz la pregunta 3 de 4, de otra parte del material.",
+    "Corrige la respuesta 3 y haz la pregunta 4 de 4, la más exigente.",
+    "Cierre: corrige la respuesta 4 y haz el balance del examen. Sin preguntas.",
+  ],
   debugger: [
     "El texto con los 3 errores plantados.",
     "El veredicto de su revisión, sin bloque JSON.",
   ],
+  // De memoria y Completar no usan a Nova.
+  recall: [],
+  cloze: [],
+
+  // Ya no se ofrecen: es para terminar una sesión que quedó abierta.
   devils_advocate: [
     "Ronda 0, apertura: pídele su postura.",
     "Ronda 1: ataca la postura tal como la declaró. No le pidas que la confirme ni la ajuste.",
@@ -40,14 +76,8 @@ const SCRIPTS: Record<LearningEngine, readonly string[]> = {
     "Acto 3, decisión: un dilema nuevo; tiene que elegir una sola opción y defenderla.",
     "Acto 4, cierre: fuera del personaje y sin preguntas.",
   ],
-  feynman: [
-    "Ronda 1: pídele que te explique el tema.",
-    "Ronda 2: una pregunta nueva sobre lo que quedó sin explicar.",
-    "Ronda 3: otra pregunta nueva.",
-    "Ronda 4, cierre: cuenta lo que entendiste. Sin preguntas.",
-  ],
-  // De memoria no usa a Nova. Las pruebas usan /api/tests/*, no el flujo de sesión.
-  recall: [],
+
+  // Las pruebas usan /api/tests/*, no el flujo de sesión.
   test_alternativas: [],
   test_desarrollo: [],
 };
@@ -91,9 +121,16 @@ export function stepNote(engine: LearningEngine, step: Step): string {
   return brief ? `<turno>${step.number} de ${script.length}. ${brief}</turno>` : "";
 }
 
+/**
+ * Todo el material viene en el primer turno: sin su bloque no hay nada que
+ * mostrar, y el cierre es solo texto. Los demás se defienden con el texto.
+ */
+export const isOneShot = (engine: LearningEngine): boolean =>
+  engine === "debugger" || engine === "contrast";
+
 /** ¿Este turno tiene que traer un bloque estructurado? */
 export function expectsPayload(engine: LearningEngine, step: Step): boolean {
-  return SCRIPTS[engine].length > 0 && !(engine === "debugger" && step.closing);
+  return SCRIPTS[engine].length > 0 && !(isOneShot(engine) && step.closing);
 }
 
 /**
@@ -144,9 +181,33 @@ export function fitToStep(
       const hunt = keepRealErrors(payload);
       return number === 1 && hunt.errors.length ? hunt : null;
     }
+    case "contrast":
+      return number === 1 ? usableContrast(payload) : null;
+    case "practice": {
+      if (closing) return { ...payload, round: number, exercise: null, example: null, hint: null };
+      const example = number === 1 ? payload.example : null;
+      // El último va por su cuenta: aquí los pasos hechos serían ayuda.
+      const given_steps = number < SCRIPTS.practice.length - 1 ? payload.given_steps : [];
+      return isNew(payload.exercise, turns, "practice")
+        ? { ...payload, round: number, example, given_steps }
+        : null;
+    }
+    case "oral":
+      if (closing) return { ...payload, number, question: null };
+      return isNew(payload.question, turns, "oral") ? { ...payload, number } : null;
     default:
       return null;
   }
+}
+
+/** Hay algo que responder y no es lo mismo que ya se pidió. */
+function isNew(asked: string | null, turns: SparkSessionTurn[], type: "practice" | "oral"): boolean {
+  const text = plainText(asked ?? "");
+  const before = turns
+    .map((t) => t.payload)
+    .filter((p): p is PracticePayload | OralPayload => p?.type === type)
+    .map((p) => plainText((p.type === "practice" ? p.exercise : p.question) ?? ""));
+  return text !== "" && !before.includes(text);
 }
 
 /** ¿Vale la pena pedirle el bloque otra vez? Cazar errores promete 3. */

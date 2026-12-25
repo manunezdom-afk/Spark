@@ -3,14 +3,18 @@ import { describe, expect, it } from "vitest";
 import { HINT_MESSAGE } from "@/modules/spark/conversation";
 import { currentStep, expectsPayload, fitToStep, needsRepair, stepNote } from "@/modules/spark/steps";
 import type {
+  ContrastPayload,
   DebuggerPayload,
   DefendVolleyPayload,
   FeynmanPayload,
   LearningEngine,
+  OralPayload,
+  PracticePayload,
   SocraticLayerPayload,
   SparkSessionTurn,
   TurnPayload,
 } from "@/modules/spark/types";
+import { validatePayloadForEngine } from "@/modules/spark/types/payload-guards";
 import { turns } from "./helpers";
 
 const layer = (over: Partial<SocraticLayerPayload>): SocraticLayerPayload => ({
@@ -40,11 +44,14 @@ const fit = (engine: LearningEngine, payload: TurnPayload, history: SparkSession
 describe("qué paso toca", () => {
   it.each([
     ["socratic", 4],
+    ["feynman", 3],
+    ["contrast", 1],
+    ["practice", 3],
+    ["oral", 4],
     ["debugger", 1],
     ["devils_advocate", 3],
     ["bridge_builder", 4],
     ["roleplay", 3],
-    ["feynman", 3],
   ] as const)("%s cierra después de %i respuestas, ni antes ni nunca", (engine, answers) => {
     expect(currentStep(engine, after(answers - 1)).closing).toBe(false);
     expect(currentStep(engine, after(answers))).toMatchObject({ number: answers + 1, closing: true });
@@ -70,10 +77,19 @@ describe("qué paso toca", () => {
     expect(stepNote("socratic", currentStep("socratic", hint))).toContain("pista");
   });
 
-  it("solo el veredicto de Cazar errores va sin bloque", () => {
-    expect(expectsPayload("debugger", currentStep("debugger", []))).toBe(true);
-    expect(expectsPayload("debugger", currentStep("debugger", after(1)))).toBe(false);
+  it("solo la corrección de Cazar errores y de Comparar va sin bloque", () => {
+    for (const engine of ["debugger", "contrast"] as const) {
+      expect(expectsPayload(engine, currentStep(engine, []))).toBe(true);
+      expect(expectsPayload(engine, currentStep(engine, after(1)))).toBe(false);
+    }
     expect(expectsPayload("socratic", currentStep("socratic", after(4)))).toBe(true);
+    expect(expectsPayload("practice", currentStep("practice", after(3)))).toBe(true);
+    expect(expectsPayload("oral", currentStep("oral", after(4)))).toBe(true);
+  });
+
+  it("De memoria y Completar no tienen turnos de Nova", () => {
+    expect(expectsPayload("recall", currentStep("recall", []))).toBe(false);
+    expect(expectsPayload("cloze", currentStep("cloze", []))).toBe(false);
   });
 });
 
@@ -131,6 +147,74 @@ describe("el bloque queda en el paso que toca", () => {
     expect(fit("feynman", child, after(1))).toMatchObject({ round: 2, child_question: "¿Y de noche?" });
     expect(fit("feynman", { ...child, child_question: null }, after(1))).toBeNull();
     expect(fit("feynman", child, after(3))).toMatchObject({ round: 4, child_question: null });
+  });
+});
+
+describe("Comparar", () => {
+  const side = (answer: "a" | "b", n: number) => ({ text: `Un caso número ${n}`, answer, why: "Por esto." });
+  const contrast: ContrastPayload = {
+    type: "contrast", concept_a: "Dolo", concept_b: "Culpa", difference: "La intención.",
+    cases: [side("a", 1), side("b", 2), side("a", 3), side("b", 4)],
+  };
+
+  it("los casos van solo en el primer turno, y tienen que alcanzar", () => {
+    expect(fit("contrast", contrast, [])).not.toBeNull();
+    expect(fit("contrast", { ...contrast, cases: contrast.cases.slice(0, 2) }, [])).toBeNull();
+    expect(fit("contrast", contrast, after(1, contrast))).toBeNull();
+    expect(needsRepair("contrast", currentStep("contrast", []), null)).toBe(true);
+  });
+});
+
+describe("Resolver ejercicios", () => {
+  const practice = (over: Partial<PracticePayload> = {}): PracticePayload => ({
+    type: "practice", round: 1, exercise: "Un tren recorre 240 km en 3 horas. ¿A qué velocidad va?",
+    example: { problem: "Un auto…", steps: [{ step: "v = d / t" }] }, given_steps: ["Anota los datos"],
+    hint: "Mira las unidades", prior_grade: null, ...over,
+  });
+  const next = practice({ exercise: "¿Cuánto recorre en 40 minutos?", prior_grade: 80 });
+
+  it("la ayuda baja: el ejemplo va primero y al final no hay pasos hechos", () => {
+    expect(fit("practice", practice(), [])).toMatchObject({ round: 1, given_steps: ["Anota los datos"] });
+    expect(fit("practice", practice(), [])).toHaveProperty("example.problem");
+    expect(fit("practice", next, after(1, practice()))).toMatchObject({ round: 2, example: null, given_steps: ["Anota los datos"] });
+    expect(fit("practice", next, after(2, practice()))).toMatchObject({ round: 3, example: null, given_steps: [] });
+  });
+
+  it("no acepta un ejercicio vacío ni repetido, y el cierre no trae otro", () => {
+    expect(fit("practice", practice({ exercise: "  " }), [])).toBeNull();
+    expect(fit("practice", practice(), after(1, practice()))).toBeNull();
+    expect(fit("practice", next, after(3, practice()))).toMatchObject({ round: 4, exercise: null, hint: null, prior_grade: 80 });
+  });
+});
+
+describe("Examen oral", () => {
+  const oral = (question: string | null): OralPayload => ({ type: "oral", number: 1, question, prior_grade: null });
+
+  it("cada pregunta es nueva y el cierre no pregunta", () => {
+    expect(fit("oral", oral("¿Por qué se alinean?"), after(1, oral("¿Qué fases hay?")))).toMatchObject({ number: 2 });
+    expect(fit("oral", oral("¿Qué fases hay?"), after(1, oral("¿Qué fases hay?")))).toBeNull();
+    expect(fit("oral", oral(null), after(1))).toBeNull();
+    expect(fit("oral", oral("¿Una más?"), after(4))).toMatchObject({ number: 5, question: null });
+  });
+});
+
+describe("lo que llega de Nova se limpia", () => {
+  it("una lista rota no llega a la pantalla", () => {
+    const messy = {
+      type: "practice", round: 1, exercise: "Calcula.", prior_grade: null, given_steps: [" Anota ", 3, ""],
+      hint: 7, prior_solution: "v = d / t", example: { problem: "Uno", steps: [{ step: " Suma " }, "Resta", { why: "x" }] },
+    };
+    expect(validatePayloadForEngine("practice", messy)).toMatchObject({
+      given_steps: ["Anota"], hint: null, prior_solution: [], example: { problem: "Uno", steps: [{ step: "Suma", why: null }], answer: null },
+    });
+    expect(validatePayloadForEngine("practice", { ...messy, example: { problem: "Uno", steps: [] } })).toMatchObject({ example: null });
+    expect(validatePayloadForEngine("oral", { type: "oral", number: 2, question: "¿?", prior_grade: 40, prior_expected: [null, "Las fases"] }))
+      .toMatchObject({ prior_expected: ["Las fases"] });
+  });
+
+  it("un bloque de otro método no vale", () => {
+    expect(validatePayloadForEngine("oral", { type: "practice", round: 1, exercise: "x", prior_grade: null })).toBeNull();
+    expect(validatePayloadForEngine("contrast", { type: "contrast", concept_a: "A", concept_b: "B", difference: "", cases: [{ text: "x", answer: "c", why: "" }] })).toBeNull();
   });
 });
 

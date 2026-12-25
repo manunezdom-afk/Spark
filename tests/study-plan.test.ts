@@ -33,12 +33,12 @@ describe("chooseMethods", () => {
   const pick = (score: number, extra = {}) =>
     chooseMethods({ score, sessions: 1, openErrors: 0, ...extra })[0].engine;
 
-  it("sube de método con el nivel: entender, explicar, defender, aplicar", () => {
+  it("sube de método con el nivel: entender, explicar, ejercitar, rendir", () => {
     expect(chooseMethods({ score: 0, sessions: 0, openErrors: 0 })[0].engine).toBe("socratic");
     expect(pick(30)).toBe("socratic");
     expect(pick(60)).toBe("feynman");
-    expect(pick(75)).toBe("devils_advocate");
-    expect(pick(92)).toBe("roleplay");
+    expect(pick(75)).toBe("practice");
+    expect(pick(92)).toBe("oral");
   });
 
   it("con errores abiertos propone cazarlos y dice cuántos son", () => {
@@ -50,7 +50,7 @@ describe("chooseMethods", () => {
   });
 
   it("no repite el método recién usado ni ofrece dos veces el mismo", () => {
-    expect(pick(60, { lastEngine: "feynman" })).toBe("debugger");
+    expect(pick(60, { lastEngine: "feynman" })).toBe("contrast");
     expect(pick(60, { openErrors: 1, lastEngine: "debugger" })).toBe("feynman");
     const [a, b] = chooseMethods({ score: 60, sessions: 2, openErrors: 1, lastEngine: "feynman" });
     expect(a.engine).not.toBe(b.engine);
@@ -73,10 +73,24 @@ describe("methodsFor", () => {
   it("antes van los errores, y no se repite dos veces seguidas", () => {
     expect(first({ level: { ...level, openErrors: 1 } })).toBe("debugger");
     expect(first({ level: { ...level, lastEngine: "recall" } })).toBe("feynman");
+    expect(first({ level: { ...level, lastEngine: "cloze" } })).toBe("feynman");
   });
 
-  it("sin Nova es lo único que se propone", () => {
-    expect(methodsFor({ topic: topic("a"), level, due: false }, true).map((m) => m.engine)).toEqual(["recall"]);
+  it("si el tema está flojo, el repaso parte con pistas", () => {
+    expect(first({ level: { ...level, score: 40 } })).toBe("cloze");
+  });
+
+  it("sin Nova propone los dos que no la necesitan, y el recién hecho al final", () => {
+    const offline = (option: { topic?: typeof withNotes; score?: number; lastEngine?: "recall" | "cloze" }) =>
+      methodsFor(
+        { topic: withNotes, due: false, ...option, level: { ...level, score: 60, ...option } },
+        true,
+      ).map((m) => m.engine);
+    expect(offline({})).toEqual(["recall", "cloze"]);
+    expect(offline({ score: 30 })).toEqual(["cloze", "recall"]);
+    expect(offline({ score: 30, lastEngine: "cloze" })).toEqual(["recall", "cloze"]);
+    // Sin apuntes no hay de dónde sacar los huecos: primero, lo que recuerda.
+    expect(offline({ score: 30, topic: topic("a") })).toEqual(["recall", "cloze"]);
   });
 });
 
@@ -101,7 +115,7 @@ describe("buildStudyPlan", () => {
     expect(steps.map((s) => [s.engine, s.title])).toEqual([
       ["test_alternativas", "Tema sin"],
       [null, "Repasa 2 tarjetas"],
-      ["recall", "Tema con"],
+      ["cloze", "Tema con"],
     ]);
     // Sin apuntes en ningún tema, igual queda algo que hacer.
     expect(plan({ topics: [topic("sin")], withoutNova: true })[0].engine).toBe("recall");

@@ -6,7 +6,6 @@ import { toast } from "sonner";
 
 import { errorMessage, postJson } from "@/lib/utils/request";
 
-import { ROLEPLAY_SCENARIOS } from "@/modules/spark/engines/scenarios";
 import type {
   CreateSessionRequest,
   LearningEngine,
@@ -17,8 +16,6 @@ export interface NewSession {
   engine: LearningEngine;
   topicIds: string[];
   noteIds?: string[];
-  persona?: string;
-  scenario?: string;
   objective?: CreateSessionRequest["objective"];
   intensity?: CreateSessionRequest["intensity"];
 }
@@ -43,14 +40,10 @@ export function useStartSession() {
 }
 
 export async function createSession(input: NewSession): Promise<SparkLearningSession> {
-  // Caso real siempre necesita un personaje: sin elegir, va el primero.
-  const scene = input.engine === "roleplay" && !input.persona ? ROLEPLAY_SCENARIOS[0] : input;
   const body: CreateSessionRequest = {
     engine: input.engine,
     topic_ids: input.topicIds,
     selected_note_ids: input.noteIds,
-    persona: scene.persona,
-    scenario: scene.scenario,
     objective: input.objective,
     intensity: input.intensity,
   };

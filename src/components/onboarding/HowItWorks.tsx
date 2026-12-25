@@ -9,7 +9,7 @@ const STEPS = [
   {
     Icon: MessageCircleQuestion,
     title: "Responde, no releas",
-    text: "Nova pregunta, discute o esconde errores. Tú piensas la respuesta.",
+    text: "Nova pregunta, da ejercicios y corrige. Tú piensas la respuesta.",
   },
   {
     Icon: Target,

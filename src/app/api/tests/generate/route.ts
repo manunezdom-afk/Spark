@@ -21,6 +21,7 @@ import {
 import { extractJsonPayload } from '@/lib/streaming/sse';
 import { getUserTimeZone } from '@/lib/time/user-zone';
 
+import { MAX_TEST_TOPICS } from '@/modules/spark/engines/catalog';
 import type { TestType, TestQuestionsPayload, LearningEngine } from '@/modules/spark/types';
 
 interface GenerateRequest {
@@ -30,7 +31,6 @@ interface GenerateRequest {
 }
 
 const MAX_QUESTIONS = 20;
-const MAX_TOPICS = 5;
 
 const PROMPTS = {
   alternativas: buildAlternativasGenerationPrompt,
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
   }
 
   const body = (await request.json().catch(() => ({}))) as Partial<GenerateRequest>;
-  const topicIds = [...new Set(body.topic_ids ?? [])].slice(0, MAX_TOPICS);
+  const topicIds = [...new Set(body.topic_ids ?? [])].slice(0, MAX_TEST_TOPICS);
   const testType = body.test_type;
   if (!topicIds.length) {
     return NextResponse.json({ error: 'Selecciona al menos un tema.' }, { status: 400 });

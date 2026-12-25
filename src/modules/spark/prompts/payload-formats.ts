@@ -29,6 +29,92 @@ ${fence(`
 - Pista: misma \`layer\` y misma \`question\` que tu turno anterior, con \`"is_hint": true\`.
 - Cierre: \`"layer": 4\`, \`"question": "Cierre"\`, \`closing_summary\` con la regla en una línea y \`gaps_detected\` con 2 a 4 brechas cortas.`,
 
+  feynman: `
+Todos tus turnos terminan con este bloque:
+
+${fence(`
+{
+  "type": "feynman",
+  "round": 1,
+  "child_question": "Lo que pregunta el niño",
+  "jargon_detected": [],
+  "simplicity_score": null
+}
+`)}
+
+- Fuera del bloque: lo que dice el niño antes de preguntar, en una o dos oraciones. La pregunta va solo en \`child_question\`.
+- \`round\`: 1 a 4. \`simplicity_score\`: entero 0–100 sobre la explicación anterior (null en la ronda 1).
+- \`jargon_detected\`: solo palabras que el usuario escribió y que un niño de 10 años no entendería.
+- Cierre: \`"round": 4\` y \`"child_question": null\`. Fuera del bloque, solo lo que el niño entendió, en dos o tres oraciones sencillas.`,
+
+  contrast: `
+Solo tu primer turno lleva este bloque:
+
+${fence(`
+{
+  "type": "contrast",
+  "concept_a": "Primera idea (1 a 5 palabras)",
+  "concept_b": "La otra idea (1 a 5 palabras)",
+  "difference": "Lo que las separa siempre, en una oración",
+  "cases": [
+    {
+      "text": "Un caso concreto, sin nombrar ninguna de las dos ideas",
+      "answer": "a",
+      "why": "El detalle del caso que lo decide, en una oración"
+    }
+  ]
+}
+`)}
+
+- \`cases\` lleva exactamente 6 elementos, tres con \`"answer": "a"\` y tres con \`"answer": "b"\`, mezclados.
+- Fuera del bloque, una o dos oraciones: por qué estas dos ideas se confunden. No adelantes la diferencia ni los casos.
+- En la corrección no incluyas ningún JSON.`,
+
+  practice: `
+Todos tus turnos terminan con este bloque:
+
+${fence(`
+{
+  "type": "practice",
+  "round": 1,
+  "prior_grade": null,
+  "prior_solution": [],
+  "example": {
+    "problem": "El enunciado del ejercicio que resuelves tú",
+    "steps": [{ "step": "Lo que se hace", "why": "Por qué se hace, en pocas palabras" }],
+    "answer": "El resultado"
+  },
+  "exercise": "El enunciado completo del ejercicio que tiene que resolver, con todos sus datos",
+  "given_steps": ["Un paso que ya le das hecho"],
+  "hint": "Una ayuda para cuando se trabe, sin decir el resultado"
+}
+`)}
+
+- Fuera del bloque: en el primer turno, una oración sobre qué van a practicar; en los demás, la corrección del ejercicio anterior. El enunciado va solo en \`exercise\`.
+- \`round\`: 1 a 3 en los ejercicios, 4 en el cierre.
+- \`prior_grade\`: entero 0–100 sobre la respuesta anterior (null en el primer turno). \`prior_solution\`: cómo se resolvía ese ejercicio, de 2 a 5 pasos cortos, con el resultado en el último (vacío en el primer turno).
+- \`example\`: solo en el primer turno, con 3 a 5 pasos; después, null.
+- \`given_steps\`: los pasos hechos del ejercicio nuevo. En el tercero, lista vacía.
+- Cierre: \`"round": 4\`, y \`exercise\`, \`example\` y \`hint\` en null.`,
+
+  oral: `
+Todos tus turnos terminan con este bloque:
+
+${fence(`
+{
+  "type": "oral",
+  "number": 1,
+  "prior_grade": null,
+  "prior_expected": [],
+  "question": "La pregunta de examen, completa y sola"
+}
+`)}
+
+- Fuera del bloque: en el primer turno, una oración para abrir el examen; en los demás, la corrección de la respuesta anterior. La pregunta va solo en \`question\`.
+- \`number\`: 1 a 4 en las preguntas, 5 en el cierre.
+- \`prior_grade\`: entero 0–100 sobre la respuesta anterior (null en el primer turno). \`prior_expected\`: de 2 a 4 puntos cortos con lo que tenía que decir una respuesta completa, los haya dicho o no (vacío en el primer turno).
+- Cierre: \`"number": 5\` y \`"question": null\`.`,
+
   debugger: `
 Solo tu primer turno lleva este bloque:
 
@@ -52,6 +138,7 @@ ${fence(`
 - Fuera del bloque, solo una o dos líneas de presentación, sin adelantar dónde están los errores. El texto que hay que revisar va únicamente en \`text_with_errors\`.
 - En el veredicto no incluyas ningún JSON.`,
 
+  // Ya no se ofrecen: es para terminar una sesión que quedó abierta.
   devils_advocate: `
 Todos tus turnos terminan con este bloque:
 
@@ -123,24 +210,6 @@ ${fence(`
 - \`act\`: 1 apertura, 2 tensión, 3 decisión, 4 cierre.
 - \`prior_move_consequence\`: cómo cambió la escena por su jugada anterior (null en el acto 1).
 - Cierre: \`"act": 4\`, \`"is_debrief": true\`, \`"decision_pressure": null\`, las lecciones en \`available_data\` y el resultado del caso, en una oración, en \`prior_move_consequence\`. El análisis va fuera del bloque.`,
-
-  feynman: `
-Todos tus turnos terminan con este bloque:
-
-${fence(`
-{
-  "type": "feynman",
-  "round": 1,
-  "child_question": "Lo que pregunta el niño",
-  "jargon_detected": [],
-  "simplicity_score": null
-}
-`)}
-
-- Fuera del bloque: lo que dice el niño antes de preguntar, en una o dos oraciones. La pregunta va solo en \`child_question\`.
-- \`round\`: 1 a 4. \`simplicity_score\`: entero 0–100 sobre la explicación anterior (null en la ronda 1).
-- \`jargon_detected\`: solo palabras que el usuario escribió y que un niño de 10 años no entendería.
-- Cierre: \`"round": 4\` y \`"child_question": null\`. Fuera del bloque, solo lo que el niño entendió, en dos o tres oraciones sencillas.`,
 };
 
 /** Instrucción de formato que cierra el prompt de cada método. */

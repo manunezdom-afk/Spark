@@ -3,14 +3,23 @@
 import type { NotesPart } from '../material';
 
 export type LearningEngine =
-  | 'debugger'
-  | 'devils_advocate'
-  | 'roleplay'
-  | 'bridge_builder'
   | 'socratic'
   | 'feynman'
-  /** De memoria: no usa a Nova. */
+  | 'debugger'
+  /** Comparar. */
+  | 'contrast'
+  /** Resolver ejercicios. */
+  | 'practice'
+  /** Examen oral. */
+  | 'oral'
+  /** De memoria y Completar: no usan a Nova. */
   | 'recall'
+  | 'cloze'
+  // Ya no se ofrecen: Defender postura, Conectar temas y Caso real. Las
+  // sesiones que se hicieron con ellos se siguen abriendo.
+  | 'devils_advocate'
+  | 'bridge_builder'
+  | 'roleplay'
   | 'test_alternativas'
   | 'test_desarrollo';
 
@@ -234,7 +243,10 @@ export type TurnPayload =
   | SocraticLayerPayload
   | BridgeProposalPayload
   | RoleplayScenePayload
-  | FeynmanPayload;
+  | FeynmanPayload
+  | ContrastPayload
+  | PracticePayload
+  | OralPayload;
 
 /**
  * Preguntas guiadas (socratic) — una "capa" del camino de profundidad.
@@ -352,6 +364,69 @@ export interface FeynmanPayload {
 }
 
 /**
+ * Comparar (contrast) — dos ideas que se confunden y casos para decidir de
+ * cuál es cada uno. Llega completo en el primer turno: decidir no gasta
+ * respuestas de Nova.
+ */
+export interface ContrastPayload {
+  type: 'contrast';
+  concept_a: string;
+  concept_b: string;
+  cases: ContrastCase[];
+  /** Lo que las separa, en una oración. Se muestra al final. */
+  difference: string;
+}
+
+export interface ContrastCase {
+  text: string;
+  answer: 'a' | 'b';
+  /** El detalle del caso que lo delata. */
+  why: string;
+}
+
+/**
+ * Resolver ejercicios (practice) — un ejercicio por turno, con cada vez menos
+ * ayuda. La corrección del anterior es el texto del turno.
+ */
+export interface PracticePayload {
+  type: 'practice';
+  /** 1 = con ejemplo · 2 = con menos ayuda · 3 = por su cuenta · 4 = cierre */
+  round: number;
+  /** Uno parecido, ya resuelto. Solo en la ronda 1. */
+  example?: {
+    problem: string;
+    steps: { step: string; why?: string | null }[];
+    answer?: string | null;
+  } | null;
+  /** El enunciado; null en el cierre. */
+  exercise: string | null;
+  /** Los pasos que ya vienen hechos. */
+  given_steps?: string[];
+  /** Una ayuda para cuando se trabe: se muestra si la pide. */
+  hint?: string | null;
+  /** Nota 0–100 de la respuesta anterior; null en la ronda 1. */
+  prior_grade: number | null;
+  /** Cómo se resolvía el ejercicio anterior, paso a paso. */
+  prior_solution?: string[];
+}
+
+/**
+ * Examen oral (oral) — una pregunta de examen por turno, cada una de otra
+ * parte del material. La corrección de la anterior es el texto del turno.
+ */
+export interface OralPayload {
+  type: 'oral';
+  /** 1 a 4, las preguntas; 5, el cierre. */
+  number: number;
+  /** null en el cierre. */
+  question: string | null;
+  /** Nota 0–100 de la respuesta anterior; null en la primera. */
+  prior_grade: number | null;
+  /** Lo que se esperaba oír en la respuesta anterior. */
+  prior_expected?: string[];
+}
+
+/**
  * Devils-advocate ataque por ronda. Cada turn de Nova durante un
  * duelo de "Defender postura" emite este payload para que la UI
  * pueda renderizar una tarjeta de ataque estructurada (en vez de
@@ -445,7 +520,7 @@ export interface ScorePayload {
   /** Lo que dejó esta sesión. Las anteriores a dic-2026 no lo traen. */
   errors?: DetectedError[];
   mastery?: MasteryChange[];
-  /** Solo en De memoria: las ideas de los apuntes y si salieron. */
+  /** Solo en De memoria y Completar: las ideas de los apuntes y si salieron. */
   ideas?: { text: string; remembered: boolean }[];
 }
 
@@ -502,8 +577,6 @@ export interface SM2Output {
 export interface CreateSessionRequest {
   topic_ids: string[];
   engine: LearningEngine;
-  persona?: string;                  // required for roleplay
-  scenario?: string;
   /**
    * Subset opcional de Kairos session IDs. Si se pasa vacío o no se
    * pasa, la sesión usa todo el material del topic.

@@ -1,6 +1,12 @@
 # Spark — Entrenador cognitivo
 
-Spark es el motor de aprendizaje activo de FOCUS OS. No memorizas: entrenas. Siete métodos te obligan a pensar y construir memoria duradera: Preguntas guiadas, Método Feynman, Cazar errores, Defender postura, Conectar temas, Caso real y De memoria. Los seis primeros los conduce Nova; De memoria compara lo que escribes con tus apuntes y no usa IA, así que funciona siempre. Al terminar hay nota, errores para corregir y tarjetas que vuelven justo antes de que las olvides.
+Spark es el motor de aprendizaje activo de FOCUS OS. No memorizas: entrenas. Los métodos se eligen según lo que falta:
+
+- **Para entender:** Preguntas guiadas, Método Feynman y Comparar.
+- **Para recordar:** De memoria, Completar y las tarjetas.
+- **Para la prueba:** Resolver ejercicios, Examen oral y Cazar errores, además de las pruebas de alternativas y de desarrollo.
+
+De memoria y Completar salen de los apuntes y no usan IA, así que funcionan siempre; los demás los conduce Nova. Al terminar hay nota, errores para corregir y tarjetas que vuelven justo antes de que las olvides.
 
 Los apuntes se escriben, se pegan o se suben en un archivo (PDF, Word, PowerPoint o texto). Si son largos, se entrenan por partes, una por sesión.
 
@@ -23,7 +29,7 @@ npm install
 npm run dev                              # http://localhost:3000
 ```
 
-Las tablas se crean con las migraciones de `supabase/migrations`, en orden de nombre (Supabase SQL Editor o CLI). Una migración nueva se aplica **antes** de publicar el código que la necesita. Método Feynman y De memoria son la excepción: si la tabla no los conoce funcionan igual, y sus sesiones se guardan con una marca (ver `createSession`).
+Las tablas se crean con las migraciones de `supabase/migrations`, en orden de nombre (Supabase SQL Editor o CLI). Una migración nueva se aplica **antes** de publicar el código que la necesita. Los métodos son la excepción: uno que la tabla no conoce funciona igual, y sus sesiones se guardan con una marca (ver `createSession`).
 
 ## Estructura
 
@@ -58,7 +64,7 @@ src/
     ui/                   # Button, Dialog, Input, Textarea…
 
   modules/spark/       # IP del proyecto (no tocar a la ligera)
-    engines/           # catálogo, colores y personajes de los métodos
+    engines/           # catálogo y colores de los métodos
     prompts/           # instrucciones del entrenador y del evaluador
     conversation.ts    # qué se guarda y qué se le manda a la IA
     steps.ts           # qué paso le toca a Nova en cada turno
@@ -108,5 +114,4 @@ npm run build      # build de producción
 
 - Web Push real + cron diario para los repasos
 - Command palette ⌘K
-- Mapa de conexiones interactivo (Conectar temas)
 - App de teléfono (Capacitor) si gana tracción

@@ -152,7 +152,7 @@ export default async function TodayPage() {
           Elige cómo entrenar
         </h2>
         <p className="mb-4 mt-1 text-[14px] text-ink-secondary">
-          Siete maneras de obligarte a pensar, no a releer.
+          Según lo que te falta: entender, recordar o llegar bien a la prueba.
         </p>
         <MethodGrid />
       </section>

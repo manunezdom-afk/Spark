@@ -48,6 +48,10 @@ export function ResultLayout({
   // En una prueba, los fallos se ven completos en la revisión.
   const showErrors = payload?.type === "score" && errors.length > 0;
   const part = topics.length === 1 ? topics[0].part : undefined;
+  const ideaTitles =
+    session.engine === "cloze"
+      ? { missed: "Lo que costó", remembered: "Lo que salió a la primera" }
+      : { missed: "Lo que faltó", remembered: "Lo que recordaste" };
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 md:p-12">
@@ -114,8 +118,8 @@ export function ResultLayout({
             )}
           </ChallengeCard>
           {showErrors && <ErrorList errors={errors} />}
-          <IdeaList title="Lo que faltó" ideas={ideas.filter((i) => !i.remembered)} />
-          <IdeaList title="Lo que recordaste" ideas={ideas.filter((i) => i.remembered)} done />
+          <IdeaList title={ideaTitles.missed} ideas={ideas.filter((i) => !i.remembered)} />
+          <IdeaList title={ideaTitles.remembered} ideas={ideas.filter((i) => i.remembered)} done />
         </div>
 
         <aside className="flex min-w-0 flex-col gap-6">
@@ -151,7 +155,7 @@ const BAR_COLOR: Record<GradeTone, string> = {
   low: "#F43F5E",
 };
 
-/** Las ideas de los apuntes, en De memoria. */
+/** Las ideas de los apuntes, en De memoria y Completar. */
 function IdeaList({ title, ideas, done = false }: { title: string; ideas: Idea[]; done?: boolean }) {
   if (!ideas.length) return null;
   return (

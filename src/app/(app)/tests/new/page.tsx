@@ -8,7 +8,7 @@ import { UsageNotice } from "@/components/account/UsageNotice";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { TestSetup } from "@/components/setup/TestSetup";
 
-import { ENGINE_TOPIC_LIMITS } from "@/modules/spark/engines/catalog";
+import { MAX_TEST_TOPICS } from "@/modules/spark/engines/catalog";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Nueva prueba" };
@@ -28,11 +28,7 @@ export default async function NewTestPage({ searchParams }: PageProps) {
     getTopicOptions(db, user.id),
     getNovaAccess(db, user),
   ]);
-  const requested = requestedTopics(
-    (await searchParams).topic,
-    options,
-    ENGINE_TOPIC_LIMITS.test_alternativas.max,
-  );
+  const requested = requestedTopics((await searchParams).topic, options, MAX_TEST_TOPICS);
 
   return (
     <div className="mx-auto w-full max-w-3xl animate-fade-up px-4 py-6 md:p-12">

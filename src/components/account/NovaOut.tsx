@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Hourglass, RefreshCw } from "lucide-react";
 
 import { GUEST_LIMIT_MESSAGE, isLimitMessage } from "@/lib/spark/limits";
-import { deckStep, recallStep } from "@/lib/spark/study-plan";
+import { deckStep, memoryMethods, methodStep } from "@/lib/spark/study-plan";
 
 import { StepRow } from "@/components/training/StepRow";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,10 @@ export function NovaOut({
         </div>
       </div>
       <div className="mt-5 flex flex-col gap-3">
-        {topic && <StepRow step={recallStep(topic)} />}
+        {topic &&
+          memoryMethods(topic).map((choice) => (
+            <StepRow key={choice.engine} step={methodStep(topic, choice)} />
+          ))}
         <StepRow step={deckStep(topic)} />
       </div>
       {message === GUEST_LIMIT_MESSAGE && (

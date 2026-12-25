@@ -275,6 +275,10 @@ function isMissingColumnError(err: { message?: string; code?: string } | null): 
 const METHOD_MARKS: Partial<Record<LearningEngine, string>> = {
   feynman: 'metodo:feynman',
   recall: 'metodo:memoria',
+  cloze: 'metodo:completar',
+  contrast: 'metodo:comparar',
+  practice: 'metodo:ejercicios',
+  oral: 'metodo:oral',
 };
 
 function fromStored(session: SparkLearningSession): SparkLearningSession {

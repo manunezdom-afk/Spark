@@ -10,6 +10,8 @@ import { getUserTimeZone } from "@/lib/time/user-zone";
 import { RepeatSessionButton } from "@/components/results/RepeatSessionButton";
 import { ResultLayout } from "@/components/results/ResultLayout";
 
+import { isOffered } from "@/modules/spark/engines/catalog";
+
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Resultado" };
 
@@ -30,8 +32,9 @@ export default async function SessionSummaryPage({ params }: RouteParams) {
 
   const [timeZone, nova] = await Promise.all([getUserTimeZone(), getNovaAccess(db, user)]);
   const result = await getSessionResult(db, session, { timeZone, withoutNova: nova.out });
-  // Repetir necesita los mismos temas: si se borró alguno, no se ofrece.
-  const canRepeat = result.topics.length === session.topic_ids.length;
+  // Repetir necesita un método que siga y los mismos temas.
+  const canRepeat =
+    isOffered(session.engine) && result.topics.length === session.topic_ids.length;
 
   return (
     <ResultLayout

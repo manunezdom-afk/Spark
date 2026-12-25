@@ -9,7 +9,7 @@ import { formatDaysAhead } from "@/lib/time/relative";
 
 import {
   ENGINE_LABELS,
-  ENGINE_TOPIC_LIMITS,
+  MAX_TEST_TOPICS,
   METHOD_MINUTES,
   usesNova,
   type MethodEngine,
@@ -40,8 +40,8 @@ export interface MethodChoice {
 
 /**
  * Los dos métodos que más le sirven a un tema según su nivel: primero
- * entender, luego explicarlo con palabras propias, después defenderlo y
- * aplicarlo. No repite el último usado si hay otra opción igual de buena.
+ * entender, luego explicarlo y distinguirlo de lo que se le parece, después
+ * usarlo como en la prueba. No repite el último si hay otro igual de bueno.
  */
 export function chooseMethods(level: TopicLevel): [MethodChoice, MethodChoice] {
   const { score, sessions, openErrors, lastEngine } = level;
@@ -67,46 +67,71 @@ function choicesByLevel(score: number): [MethodChoice, MethodChoice] {
   if (score < 45) {
     return [
       { engine: "socratic", reason: "Todavía no está firme: vuelve a la base, pregunta a pregunta." },
-      { engine: "feynman", reason: "Explícalo simple para encontrar la pieza que falta." },
+      { engine: "practice", reason: "Mira uno resuelto paso a paso y sigue tú, con ayuda." },
     ];
   }
   if (score < 70) {
     return [
       { engine: "feynman", reason: "Ya tienes la base: comprueba si puedes explicarla simple." },
-      { engine: "debugger", reason: "Afina el ojo: encuentra lo que está mal en un texto creíble." },
+      { engine: "contrast", reason: "Distingue lo que se parece antes de que te lo cambien en la prueba." },
     ];
   }
   if (score < 85) {
     return [
-      { engine: "devils_advocate", reason: "Vas bien: defiéndelo cuando te lo cuestionan." },
-      { engine: "roleplay", reason: "Vas bien: úsalo en una situación real." },
+      { engine: "practice", reason: "Vas bien: ahora úsalo en ejercicios, cada vez con menos ayuda." },
+      { engine: "oral", reason: "Vas bien: respóndelo como en un examen." },
     ];
   }
   return [
-    { engine: "roleplay", reason: "Lo dominas: úsalo en una situación real." },
-    { engine: "devils_advocate", reason: "Lo dominas: ponlo a prueba con objeciones difíciles." },
+    { engine: "oral", reason: "Lo dominas: demuéstralo como en un examen." },
+    { engine: "practice", reason: "Lo dominas: úsalo en un ejercicio que no hayas visto." },
   ];
+}
+
+const MEMORY_REASONS = {
+  recall: {
+    now: "Escribe lo que recuerdas sin mirar y compáralo con tus apuntes.",
+    due: "Le toca repaso: escribe lo que recuerdas sin mirar tus apuntes.",
+  },
+  cloze: {
+    now: "Llena los huecos de tus apuntes hasta que salgan todos.",
+    due: "Le toca repaso: llena los huecos de tus apuntes hasta que salgan todos.",
+  },
+} as const;
+
+/** Desde este dominio conviene recordar sin ninguna pista. */
+const FREE_RECALL = 60;
+
+/**
+ * Los que salen de los apuntes y no necesitan a Nova, el mejor primero. Si el
+ * tema está flojo, el que da pistas; sin apuntes, el que los pide al final.
+ */
+export function memoryMethods(topic: TopicInfo, score = FREE_RECALL, due = false): MethodChoice[] {
+  const engines: (keyof typeof MEMORY_REASONS)[] =
+    score < FREE_RECALL && hasNotes(topic) ? ["cloze", "recall"] : ["recall", "cloze"];
+  return engines.map((engine) => ({ engine, reason: MEMORY_REASONS[engine][due ? "due" : "now"] }));
 }
 
 /**
  * Lo que más le conviene a un tema ahora, lo mejor primero. Cuando le toca
- * repaso y hay apuntes con qué comparar, nada fija tanto como recordarlo sin
- * mirar. Sin Nova, es lo que queda.
+ * repaso y hay apuntes, nada fija tanto como sacarlo de la memoria. Sin Nova,
+ * es lo que queda.
  */
 export function methodsFor(
   { topic, level, due }: Pick<TopicOption, "topic" | "level" | "due">,
   withoutNova = false,
 ): MethodChoice[] {
+  const memory = memoryMethods(topic, level.score, due);
   if (withoutNova) {
-    return [{ engine: "recall", reason: due ? RECALL_DUE : RECALL_REASON }];
+    // El recién hecho va al final.
+    return memory.sort(
+      (a, b) => Number(a.engine === level.lastEngine) - Number(b.engine === level.lastEngine),
+    );
   }
   const methods: MethodChoice[] = chooseMethods(level);
-  const recall = due && !level.openErrors && level.lastEngine !== "recall" && hasNotes(topic);
-  return recall ? [{ engine: "recall", reason: RECALL_DUE }, ...methods] : methods;
+  const rested = memory.every((choice) => choice.engine !== level.lastEngine);
+  return due && !level.openErrors && rested && hasNotes(topic) ? [memory[0], ...methods] : methods;
 }
-
-const RECALL_REASON = "Escribe lo que recuerdas sin mirar y compáralo con tus apuntes.";
-const RECALL_DUE = "Le toca repaso: escribe lo que recuerdas sin mirar tus apuntes.";
 
 /** Pegados en Spark o traídos de Kairos. */
 export const hasNotes = (topic: TopicInfo): boolean =>
@@ -195,7 +220,7 @@ export const endsWithoutNova = (engine: LearningEngine) =>
   !usesNova(engine) || engine === "test_alternativas";
 
 function examStep({ days, name }: Deadline, topics: TopicInfo[]): StudyStep {
-  const covered = examTopics(name, topics).slice(0, ENGINE_TOPIC_LIMITS.test_alternativas.max);
+  const covered = examTopics(name, topics).slice(0, MAX_TEST_TOPICS);
   return {
     kind: "link",
     title: `${name ?? "Tu prueba"} es ${formatDaysAhead(days)}`,
@@ -212,7 +237,7 @@ export function resumeStep(session: SparkLearningSession, topics: TopicInfo[]): 
   return {
     kind: "link",
     title: topic?.title ?? ENGINE_LABELS[session.engine],
-    reason: "La dejaste a medias. Tu avance está guardado.",
+    reason: `La dejaste a medias.${usesNova(session.engine) ? " Tu avance está guardado." : ""}`,
     cta: "Continuar",
     href: sessionHref(session),
     sessionId: session.id,
@@ -257,12 +282,9 @@ export function trainStep(topic: TopicInfo, choice: MethodChoice): StudyStep & {
   };
 }
 
-/** De memoria con este tema. El título es el método: donde se ofrece, el tema ya se sabe. */
-export function recallStep(topic: TopicInfo): StudyStep & { kind: "train" } {
-  return {
-    ...trainStep(topic, { engine: "recall", reason: RECALL_REASON }),
-    title: ENGINE_LABELS.recall,
-  };
+/** Un paso que se titula con su método: donde se ofrece, el tema ya se sabe. */
+export function methodStep(topic: TopicInfo, choice: MethodChoice): StudyStep & { kind: "train" } {
+  return { ...trainStep(topic, choice), title: ENGINE_LABELS[choice.engine] };
 }
 
 /** Las tarjetas de un tema: practicar las que hay o agregar más. */

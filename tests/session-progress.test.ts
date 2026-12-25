@@ -6,17 +6,23 @@ import {
   messageTag,
   readBridges,
   readCase,
+  readContrast,
   readDuel,
   readFeynman,
   readHunt,
+  readOral,
+  readPractice,
   readSocratic,
   withoutLastQuestion,
   withoutQuestions,
 } from "@/modules/spark/progress";
 import type {
   BridgeProposalPayload,
+  ContrastPayload,
   DefendVolleyPayload,
   FeynmanPayload,
+  OralPayload,
+  PracticePayload,
   RoleplayScenePayload,
   SocraticLayerPayload,
 } from "@/modules/spark/types";
@@ -96,6 +102,55 @@ describe("Preguntas guiadas", () => {
   it("sin bloque estructurado usa el texto como pregunta", () => {
     const p = readSocratic(turns(["assistant", "¿Qué pasaría si no hay marca?"]));
     expect(p.open?.question).toBe("¿Qué pasaría si no hay marca?");
+  });
+});
+
+describe("Comparar", () => {
+  const cases: ContrastPayload = { type: "contrast", concept_a: "A", concept_b: "B", cases: [], difference: "Esto." };
+
+  it("va de los casos a la corrección", () => {
+    const all = turns(["assistant", "Mira", cases], ["user", "Lo que decidí:"], ["assistant", "Bien visto."]);
+    expect(readContrast(all.slice(0, 1))).toEqual({ briefing: cases, report: null, verdict: null });
+    expect(readContrast(all)).toEqual({ briefing: cases, report: "Lo que decidí:", verdict: "Bien visto." });
+  });
+});
+
+describe("Resolver ejercicios y Examen oral", () => {
+  const exercise = (n: number, prior_grade: number | null = null): PracticePayload => ({
+    type: "practice", round: n, exercise: n < 4 ? `Ejercicio ${n}` : null, prior_grade, prior_solution: [`Solución ${n - 1}`],
+  });
+  const full = turns(
+    ["assistant", "Partamos", exercise(1)], ["user", "Respuesta 1"],
+    ["assistant", "Corrección 1", exercise(2, 84)], ["user", "Respuesta 2"],
+    ["assistant", "Corrección 2", exercise(3, 58)], ["user", "Respuesta 3"],
+    ["assistant", "Balance", exercise(4, 91)],
+  );
+
+  it("la corrección y la nota van con la respuesta anterior", () => {
+    const p = readPractice(full.slice(0, 3));
+    expect(p.past).toHaveLength(1);
+    expect(p.past[0]).toMatchObject({ number: 1, answer: "Respuesta 1", asked: { exercise: "Ejercicio 1" } });
+    expect(p.past[0].review).toMatchObject({ text: "Corrección 1", payload: { prior_grade: 84, prior_solution: ["Solución 1"] } });
+    expect(p.open).toMatchObject({ number: 2, asked: { exercise: "Ejercicio 2" } });
+  });
+
+  it("mientras Nova corrige no hay nada abierto, y todavía no termina", () => {
+    const p = readPractice(full.slice(0, 6));
+    expect(p).toMatchObject({ open: null, closed: false });
+    expect(p.past.at(-1)).toMatchObject({ number: 3, review: null });
+  });
+
+  it("cierra con la última corrección", () => {
+    const p = readPractice(full);
+    expect(p).toMatchObject({ open: null, closed: true });
+    expect(p.past.map((r) => r.review?.payload?.prior_grade)).toEqual([84, 58, 91]);
+  });
+
+  it("si un turno llega sin bloque, la sesión sigue con su texto", () => {
+    const question = (n: number): OralPayload => ({ type: "oral", number: n, question: `¿Pregunta ${n}?`, prior_grade: null });
+    const p = readOral(turns(["assistant", "Empecemos", question(1)], ["user", "Respuesta"], ["assistant", "Bien. ¿Y la segunda?"]));
+    expect(p.past[0].review).toEqual({ text: "Bien. ¿Y la segunda?", payload: null });
+    expect(p.open).toMatchObject({ number: 2, asked: null, text: "Bien. ¿Y la segunda?" });
   });
 });
 

@@ -14,7 +14,7 @@ const sans = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-sans" });
 export const metadata: Metadata = {
   title: { default: "Spark — No memorizas: entrenas", template: "%s · Spark" },
   description:
-    "Entrena lo que estudias con siete métodos de aprendizaje activo. Nova te pregunta, te corrige y te dice qué repasar.",
+    "Entrena lo que estudias: responde, resuelve y recuerda sin mirar. Nova te pregunta, te corrige y te dice qué repasar.",
   manifest: "/manifest.json",
   applicationName: "Spark",
   appleWebApp: { capable: true, title: "Spark", statusBarStyle: "default" },

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 
 import type { SparkLearningSession } from "@/modules/spark/types";
 
-/** Otra sesión igual: mismo método, temas, material y personaje. */
+/** Otra sesión igual: mismo método, temas y material. */
 export function RepeatSessionButton({ session }: { session: SparkLearningSession }) {
   const { start, busy } = useStartSession();
   return (
@@ -19,8 +19,6 @@ export function RepeatSessionButton({ session }: { session: SparkLearningSession
           engine: session.engine,
           topicIds: session.topic_ids,
           noteIds: session.selected_note_ids,
-          persona: session.persona ?? undefined,
-          scenario: session.scenario ?? undefined,
           objective: session.objective ?? undefined,
           intensity: session.intensity ?? undefined,
         })
