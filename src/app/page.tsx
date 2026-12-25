@@ -85,10 +85,10 @@ export default function LandingPage() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-[14px] text-ink-secondary md:px-8">
           <p>Spark entrena. Kairos guarda tus apuntes. Focus organiza tu día.</p>
           <nav aria-label="La familia" className="flex gap-6 font-medium">
-            <a href={KAIROS_URL} className="hover:text-ink">
+            <a href={KAIROS_URL} className="hit-area hover:text-ink">
               Kairos
             </a>
-            <a href={FOCUS_URL} className="hover:text-ink">
+            <a href={FOCUS_URL} className="hit-area hover:text-ink">
               Focus
             </a>
           </nav>

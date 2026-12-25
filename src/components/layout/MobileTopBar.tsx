@@ -18,7 +18,7 @@ export function MobileTopBar() {
   return (
     <header className="sticky top-0 z-40 border-b border-black/[0.05] bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl md:hidden">
       <div className="flex h-14 items-center justify-between px-4">
-        <Link href="/dashboard" className="flex items-center gap-2.5 text-[17px] font-semibold tracking-tight text-ink">
+        <Link href="/dashboard" className="hit-area flex items-center gap-2.5 text-[17px] font-semibold tracking-tight text-ink">
           <BrandOrb size="sm" />
           Spark
         </Link>

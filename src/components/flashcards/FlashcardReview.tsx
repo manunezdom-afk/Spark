@@ -19,6 +19,13 @@ import { EditCardDialog, toastRemoved } from "./EditCardDialog";
 import { isFailed, PRACTICE_RATINGS, RATINGS, reschedule, returnLabel, type Rating } from "./ratings";
 
 /**
+ * Una cara de la tarjeta. La que no toca se esconde cuando el giro va por la
+ * mitad: si solo quedara de espaldas, donde el 3D falla se leería en espejo.
+ */
+const FACE =
+  "flex min-h-[300px] flex-col rounded-[28px] bg-white p-6 shadow-lift transition-[visibility] delay-100 duration-0 [backface-visibility:hidden] motion-reduce:transition-none md:min-h-[340px] md:p-9";
+
+/**
  * Repaso de tarjetas: piensas la respuesta, la ves y dices cómo te fue. Se
  * guarda en segundo plano; si falla, la tarjeta vuelve a la fila.
  *
@@ -174,7 +181,7 @@ export function FlashcardReview({
         >
           <div
             aria-hidden={revealed}
-            className="flex min-h-[300px] flex-col rounded-[28px] border border-black/[0.06] bg-white p-6 shadow-lift [backface-visibility:hidden] md:min-h-[340px] md:p-9"
+            className={cn(FACE, "border border-black/[0.06]", revealed && "invisible")}
           >
             <p className="truncate text-[14px] font-medium text-ink-secondary">
               {(card.topic_id && topicTitles[card.topic_id]) || "Tarjeta"}
@@ -188,7 +195,6 @@ export function FlashcardReview({
               ) : (
                 <button
                   type="button"
-                  tabIndex={revealed ? -1 : undefined}
                   onClick={() => setHint(true)}
                   className="mx-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[14px] font-medium text-ink-secondary hover:bg-black/[0.04] hover:text-ink"
                 >
@@ -199,14 +205,13 @@ export function FlashcardReview({
           </div>
           <div
             aria-hidden={!revealed}
-            className="flex min-h-[300px] flex-col rounded-[28px] border-2 border-spark/40 bg-white p-6 shadow-lift [backface-visibility:hidden] [transform:rotateY(180deg)] md:min-h-[340px] md:p-9"
+            className={cn(FACE, "border-2 border-spark/40 [transform:rotateY(180deg)]", !revealed && "invisible")}
           >
             <div className="flex items-start justify-between gap-3">
               <p className="text-[14px] font-medium leading-snug text-ink-secondary">{card.front}</p>
               <button
                 type="button"
                 aria-label="Editar tarjeta"
-                tabIndex={revealed ? undefined : -1}
                 onClick={() => setEditing(true)}
                 className="-mr-2 -mt-2 grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-tertiary transition-colors hover:bg-black/[0.05] hover:text-ink"
               >

@@ -1,7 +1,7 @@
 {
   "name": "Spark — No memorizas: entrenas",
   "short_name": "Spark",
-  "description": "Entrena lo que estudias con seis métodos de aprendizaje activo.",
+  "description": "Entrena lo que estudias con siete métodos de aprendizaje activo.",
   "start_url": "/dashboard",
   "display": "standalone",
   "orientation": "portrait",
@@ -16,14 +16,33 @@
     {
       "src": "/icons/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     },
     {
       "src": "/icons/icon-192.png",
       "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Entrenar",
+      "url": "/sessions/new"
+    },
+    {
+      "name": "Repasar tarjetas",
+      "url": "/flashcards/review"
     }
   ]
 }

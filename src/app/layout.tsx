@@ -18,10 +18,8 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   applicationName: "Spark",
   appleWebApp: { capable: true, title: "Spark", statusBarStyle: "default" },
-  icons: {
-    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
-    apple: "/icons/icon-192.png",
-  },
+  // Los íconos y la imagen al compartir son los archivos de esta carpeta.
+  openGraph: { type: "website", siteName: "Spark", locale: "es" },
 };
 
 export const viewport: Viewport = {

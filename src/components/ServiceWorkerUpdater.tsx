@@ -18,7 +18,7 @@ export function ServiceWorkerUpdater() {
 
   useEffect(() => {
     path.current = pathname;
-    // La versión nueva llegó en medio de una sesión: se carga al salir de ella.
+    // La versión nueva llegó en mal momento: se carga al cambiar de pantalla.
     if (outdated.current && !isFocusedRoute(pathname)) window.location.reload();
   }, [pathname]);
 
@@ -40,7 +40,9 @@ export function ServiceWorkerUpdater() {
       }
       if (outdated.current) return;
       outdated.current = true;
-      if (!isFocusedRoute(path.current)) window.location.reload();
+      // Si la persona ya tocó algo, recargar le borraría lo que está escribiendo.
+      if (isFocusedRoute(path.current) || navigator.userActivation?.hasBeenActive) return;
+      window.location.reload();
     };
     worker?.addEventListener("controllerchange", onNewVersion);
     worker?.ready.then((registration) => registration.update()).catch(() => {

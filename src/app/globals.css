@@ -64,6 +64,8 @@
     letter-spacing: -0.011em;
     /* Un tema puede llamarse como un enlace: que se parta, no que se salga. */
     overflow-wrap: anywhere;
+    /* Con el teléfono de lado, el notch taparía los bordes. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
   input, textarea, button, select { font-family: inherit; }
   ::selection { background-color: rgba(255, 138, 76, 0.22); }
@@ -71,6 +73,10 @@
 }
 
 @layer utilities {
+  /* Un enlace corto se toca con el dedo: responde también alrededor del texto. */
+  .hit-area { position: relative; }
+  .hit-area::after { content: ""; position: absolute; inset: -12px -10px; }
+
   /* ── Fondos ── */
   .bg-spark-radial {
     background:

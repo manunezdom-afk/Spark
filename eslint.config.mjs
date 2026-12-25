@@ -34,6 +34,12 @@ const config = [
             "CallExpression[callee.name=/^use(Layout)?Effect$/] > ArrowFunctionExpression[body.type!='BlockStatement']",
           message: "Escribe el efecto con llaves: solo puede devolver su función de limpieza.",
         },
+        // Safari no entiende (?<=…) ni (?<!…) antes de iOS 16.4, y ahí no falla
+        // solo esa expresión: no abre ninguna pantalla que la cargue.
+        {
+          selector: "Literal[regex.pattern=/\\(\\?<[=!]/]",
+          message: "Escribe la expresión sin (?<=…) ni (?<!…): los iPhone con iOS anterior a 16.4 no la entienden.",
+        },
         // Design system: el patrón font-mono+uppercase+tracking en className
         // produce el look "SaaS corporativo" que se eliminó del producto.
         // Usa text-[11px] font-medium en su lugar (ver plan visual en .claude/plans/).

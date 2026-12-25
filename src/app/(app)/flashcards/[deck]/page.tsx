@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowRight, ChevronLeft, Layers } from "lucide-react";
+import { ArrowRight, Layers } from "lucide-react";
 
 import { cardStage, countStages, isDue, LOOSE_DECK } from "@/lib/spark/cards";
 import { getDeckCards, getTopic } from "@/lib/spark/queries";
@@ -13,6 +13,7 @@ import { AddCardsButton } from "@/components/flashcards/AddCardsButton";
 import { CardList } from "@/components/flashcards/CardList";
 import { NovaCardsButton } from "@/components/flashcards/NovaCardsButton";
 import { StageBar } from "@/components/flashcards/StageBar";
+import { BackLink } from "@/components/layout/BackLink";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
 
@@ -50,13 +51,9 @@ export default async function DeckPage({ params }: { params: Promise<{ deck: str
   return (
     <div className="mx-auto flex w-full max-w-3xl animate-fade-up flex-col gap-6 px-4 py-6 md:gap-8 md:p-12">
       <div>
-        <Link
-          href="/flashcards"
-          className="mb-5 inline-flex items-center gap-1 text-[14px] font-medium text-ink-secondary transition-colors hover:text-ink"
-        >
-          <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+        <BackLink href="/flashcards" className="mb-5">
           Repaso
-        </Link>
+        </BackLink>
         <h1 className="break-words text-[28px] font-semibold leading-[1.1] tracking-tight text-ink md:text-[40px]">
           {topic?.title ?? "Sin tema"}
         </h1>

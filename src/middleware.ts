@@ -72,6 +72,7 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   // Ni la API (revisa la sesión por su cuenta) ni los archivos: el service
-  // worker, el manifiesto y los íconos no pueden redirigir a la entrada.
-  matcher: ["/((?!api/|_next/|.*\\..*).*)"],
+  // worker, el manifiesto y los íconos no pueden redirigir a la entrada. La
+  // pantalla de «sin conexión» se guarda con ellos.
+  matcher: ["/((?!api/|_next/|~offline|.*\\..*).*)"],
 };

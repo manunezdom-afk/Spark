@@ -4,6 +4,7 @@ import { AuthProvider } from "@/lib/auth/session";
 
 import { MobileNav } from "@/components/layout/MobileNav";
 import { MobileTopBar } from "@/components/layout/MobileTopBar";
+import { PageSlot } from "@/components/layout/PageSlot";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { NovaAskProvider } from "@/components/nova/NovaAskProvider";
 import { ClaimNotice } from "@/components/providers/ClaimNotice";
@@ -28,7 +29,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <main className="relative isolate flex min-w-0 flex-1 flex-col overflow-x-clip">
               <div aria-hidden className="spark-aurora" />
               <MobileTopBar />
-              {children}
+              <PageSlot>{children}</PageSlot>
               <MobileNav />
             </main>
           </div>

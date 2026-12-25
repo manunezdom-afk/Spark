@@ -118,7 +118,7 @@ export default async function TodayPage() {
                   target={{ id: next.sessionId }}
                   title="¿Borrar esta sesión?"
                   description="Se borra lo que respondiste en ella. No se puede deshacer."
-                  className="rounded-full text-[14px] font-medium text-white/80 underline-offset-4 hover:text-white hover:underline"
+                  className="hit-area rounded-full text-[14px] font-medium text-white/80 underline-offset-4 hover:text-white hover:underline"
                 >
                   Descartar
                 </DeleteSessionButton>

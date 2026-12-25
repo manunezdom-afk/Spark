@@ -69,12 +69,12 @@ export function TestTaker({
       className="relative flex min-h-dvh flex-col"
       style={{ "--engine-accent": theme.accent } as CSSProperties}
     >
-      <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-background/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-background/90 backdrop-blur-xl">
         <div className="mx-auto flex h-16 w-full max-w-3xl items-center gap-3 px-4 md:px-8">
           <Link
             href="/dashboard"
             aria-label="Salir. Tus respuestas quedan guardadas en este dispositivo."
-            className="-ml-1 inline-flex items-center gap-1 rounded-full py-2 pr-2 text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink"
+            className="hit-area -ml-1 inline-flex items-center gap-1 rounded-full py-2 pr-2 text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink"
           >
             <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
             <span className="hidden sm:inline">Salir</span>

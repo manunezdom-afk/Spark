@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronLeft, Layers } from "lucide-react";
+import { Layers } from "lucide-react";
 
 import { deckHref, LOOSE_DECK } from "@/lib/spark/cards";
 import { getReviewCards, getTopics } from "@/lib/spark/queries";
@@ -9,6 +9,7 @@ import { dayEnd } from "@/lib/time/days";
 import { getUserTimeZone } from "@/lib/time/user-zone";
 
 import { FlashcardReview } from "@/components/flashcards/FlashcardReview";
+import { BackLink } from "@/components/layout/BackLink";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
 
@@ -45,13 +46,9 @@ export default async function ReviewPage({ searchParams }: PageProps) {
   return (
     <div className="mx-auto w-full max-w-2xl animate-fade-up px-4 py-6 md:p-12">
       <h1 className="sr-only">{practice ? "Práctica" : "Repaso"}</h1>
-      <Link
-        href={back}
-        className="mb-5 inline-flex items-center gap-1 text-[14px] font-medium text-ink-secondary transition-colors hover:text-ink"
-      >
-        <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+      <BackLink href={back} className="mb-5">
         {topicId === undefined ? "Repaso" : "Volver al mazo"}
-      </Link>
+      </BackLink>
       {cards.length ? (
         <FlashcardReview
           // Al seguir con la próxima tanda se empieza de cero.

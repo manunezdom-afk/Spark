@@ -55,6 +55,27 @@ export function NotFoundScreen() {
   );
 }
 
+/** Se abrió una pantalla sin internet. Se carga sola cuando vuelve. */
+export function OfflineScreen() {
+  useEffect(() => {
+    const reload = () => window.location.reload();
+    window.addEventListener("online", reload);
+    return () => window.removeEventListener("online", reload);
+  }, []);
+
+  return (
+    <Message
+      title="Estás sin conexión"
+      detail="Lo que ya hiciste está guardado. Esta pantalla se abre sola cuando vuelva internet."
+    >
+      <Button variant="spark" size="lg" onClick={() => window.location.reload()}>
+        <RotateCw className="h-4 w-4" strokeWidth={1.5} />
+        Reintentar
+      </Button>
+    </Message>
+  );
+}
+
 function Message({
   title,
   detail,
