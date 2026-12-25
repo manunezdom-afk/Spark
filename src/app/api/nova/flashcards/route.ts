@@ -2,18 +2,21 @@ import { NextResponse } from "next/server";
 
 import { FAST_MODEL, friendlyAIError, getClaudeClient, readText } from "@/lib/ai/claude";
 import { limitMessage } from "@/lib/spark/limits";
-import { getAiUsage, getTopic, insertFlashcards, spendAiUse } from "@/lib/spark/queries";
+import { getAiUsage, getDeckCards, getTopic, insertFlashcards, spendAiUse } from "@/lib/spark/queries";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { extractJsonPayload } from "@/lib/streaming/sse";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 
-import { clipMaterial } from "@/modules/spark/material";
+import { clipMaterial, spreadMaterial } from "@/modules/spark/material";
 
 interface RequestBody {
   topicId?: string;
   rawText?: string;
   count?: number;
 }
+
+/** Las que se le muestran a Nova para que no las repita. */
+const KNOWN_CARDS = 60;
 
 const SYSTEM = `Eres Nova generando tarjetas de repaso para Spark.
 
@@ -32,6 +35,7 @@ Reglas:
 - "back" es la respuesta mínima suficiente para evaluar comprensión.
 - "hint" es opcional. Solo úsalo si la pregunta puede confundirse con otra.
 - No incluyas numeración ("Pregunta 1:") ni etiquetas.
+- Si te muestro las tarjetas que ya tiene, pregunta por otras ideas.
 - Español neutro con "tú".`;
 
 export async function POST(req: Request) {
@@ -76,12 +80,16 @@ export async function POST(req: Request) {
   const sourceParts: string[] = [];
   if (topic) {
     sourceParts.push(`Tema: ${topic.title}`);
-    const material = clipMaterial(topic.summary);
+    const material = spreadMaterial(topic.summary);
     if (material) sourceParts.push(`Apuntes: ${material}`);
     if (topic.tags.length) sourceParts.push(`Etiquetas: ${topic.tags.join(", ")}`);
     if (topic.source_note_ids?.length) {
       const kairos = await buildKairosContext(db, user.id, topic.source_note_ids);
       if (kairos) sourceParts.push(kairos);
+    }
+    const known = (await getDeckCards(db, user.id, topic.id)).slice(0, KNOWN_CARDS);
+    if (known.length) {
+      sourceParts.push(`Tarjetas que ya tiene:\n${known.map((c) => `- ${c.front}`).join("\n")}`);
     }
   }
   if (rawText) {

@@ -7,7 +7,7 @@ import { AddCardsButton } from "@/components/flashcards/AddCardsButton";
 import { NovaCardsButton } from "@/components/flashcards/NovaCardsButton";
 import { StageBar } from "@/components/flashcards/StageBar";
 
-import type { SparkTopic } from "@/modules/spark/types";
+import type { TopicInfo } from "@/modules/spark/types";
 
 import { ImportCardsButton } from "./ImportCardsButton";
 
@@ -18,7 +18,7 @@ export function TopicCards({
   until,
   fromKairos,
 }: {
-  topic: SparkTopic;
+  topic: TopicInfo;
   cards: CardInfo[];
   /** Fin del día de la persona. */
   until: Date;

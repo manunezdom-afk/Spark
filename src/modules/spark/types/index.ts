@@ -1,5 +1,7 @@
 // ── Core domain types for the Spark learning engine ─────────
 
+import type { NotesPart } from '../material';
+
 export type LearningEngine =
   | 'debugger'
   | 'devils_advocate'
@@ -104,11 +106,15 @@ export interface PersonalGoal {
   category: string;
 }
 
-export interface SparkTopic {
+/** Un tema sin el texto de sus apuntes, que puede ser un capítulo entero. */
+export interface TopicInfo {
   id: string;
   user_id: string;
   title: string;
-  summary: string | null;
+  /** Tiene apuntes escritos en Spark. */
+  has_notes: boolean;
+  /** Dentro de una sesión, la parte de sus apuntes que se trabaja, si no caben enteros. */
+  part?: NotesPart;
   source_note_ids: string[];
   tags: string[];
   category: string | null;
@@ -118,6 +124,11 @@ export interface SparkTopic {
   kairos_color: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface SparkTopic extends TopicInfo {
+  /** Sus apuntes. */
+  summary: string | null;
 }
 
 export interface SparkMasteryState {

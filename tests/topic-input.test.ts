@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { firstWords } from "@/lib/ai/name-topic";
+import { firstWords } from "@/lib/utils/text";
 import { readTopicInput } from "@/lib/spark/topic-input";
 
 describe("readTopicInput", () => {

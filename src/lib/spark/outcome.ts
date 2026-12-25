@@ -23,7 +23,7 @@ import type {
   ScorePayload,
   SparkLearningSession,
   SparkMasteryState,
-  SparkTopic,
+  TopicInfo,
   TestResultPayload,
 } from "@/modules/spark/types";
 
@@ -33,7 +33,7 @@ type Client = Awaited<
 
 export interface LearningOutcome {
   session: SparkLearningSession;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   mastery: SparkMasteryState[];
   /** El resultado tal como se verá después: nota, comentario y detalle. */
   result: ScorePayload | TestResultPayload;
@@ -44,7 +44,7 @@ export interface LearningOutcome {
 }
 
 /** Id del tema con ese título; si no coincide ninguno, el primero. */
-export function resolveTopicId(title: string | null, topics: SparkTopic[]): string | null {
+export function resolveTopicId(title: string | null, topics: TopicInfo[]): string | null {
   const wanted = title?.trim().toLowerCase();
   const match = wanted
     ? topics.find((t) => t.title.trim().toLowerCase() === wanted)
@@ -54,7 +54,7 @@ export function resolveTopicId(title: string | null, topics: SparkTopic[]): stri
 
 /** Cómo queda el dominio de cada tema con esta nota. */
 export function masteryChanges(
-  topics: SparkTopic[],
+  topics: TopicInfo[],
   mastery: SparkMasteryState[],
   score: number,
 ): MasteryChange[] {

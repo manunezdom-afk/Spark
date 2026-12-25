@@ -19,7 +19,7 @@ import type {
   SparkErrorPattern,
   SparkLearningSession,
   SparkMasteryState,
-  SparkTopic,
+  TopicInfo,
 } from "@/modules/spark/types";
 
 // ── Qué método le sirve a un tema ────────────────────────────
@@ -109,13 +109,13 @@ const RECALL_REASON = "Escribe lo que recuerdas sin mirar y compáralo con tus a
 const RECALL_DUE = "Le toca repaso: escribe lo que recuerdas sin mirar tus apuntes.";
 
 /** Pegados en Spark o traídos de Kairos. */
-export const hasNotes = (topic: SparkTopic): boolean =>
-  Boolean(topic.summary?.trim()) || (topic.source_note_ids ?? []).length > 0;
+export const hasNotes = (topic: TopicInfo): boolean =>
+  topic.has_notes || (topic.source_note_ids ?? []).length > 0;
 
 // ── Qué hacer hoy ────────────────────────────────────────────
 
 export interface StudySnapshot {
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   mastery: SparkMasteryState[];
   /** Errores sin corregir. */
   errors: SparkErrorPattern[];
@@ -194,7 +194,7 @@ export function buildStudyPlan(
 export const endsWithoutNova = (engine: LearningEngine) =>
   !usesNova(engine) || engine === "test_alternativas";
 
-function examStep({ days, name }: Deadline, topics: SparkTopic[]): StudyStep {
+function examStep({ days, name }: Deadline, topics: TopicInfo[]): StudyStep {
   const covered = examTopics(name, topics).slice(0, ENGINE_TOPIC_LIMITS.test_alternativas.max);
   return {
     kind: "link",
@@ -207,7 +207,7 @@ function examStep({ days, name }: Deadline, topics: SparkTopic[]): StudyStep {
   };
 }
 
-export function resumeStep(session: SparkLearningSession, topics: SparkTopic[]): StudyStep {
+export function resumeStep(session: SparkLearningSession, topics: TopicInfo[]): StudyStep {
   const topic = topics.find((t) => session.topic_ids.includes(t.id));
   return {
     kind: "link",
@@ -245,7 +245,7 @@ export function cardsStep(
   };
 }
 
-export function trainStep(topic: SparkTopic, choice: MethodChoice): StudyStep & { kind: "train" } {
+export function trainStep(topic: TopicInfo, choice: MethodChoice): StudyStep & { kind: "train" } {
   return {
     kind: "train",
     title: topic.title,
@@ -258,7 +258,7 @@ export function trainStep(topic: SparkTopic, choice: MethodChoice): StudyStep & 
 }
 
 /** De memoria con este tema. El título es el método: donde se ofrece, el tema ya se sabe. */
-export function recallStep(topic: SparkTopic): StudyStep & { kind: "train" } {
+export function recallStep(topic: TopicInfo): StudyStep & { kind: "train" } {
   return {
     ...trainStep(topic, { engine: "recall", reason: RECALL_REASON }),
     title: ENGINE_LABELS.recall,
@@ -266,7 +266,7 @@ export function recallStep(topic: SparkTopic): StudyStep & { kind: "train" } {
 }
 
 /** Las tarjetas de un tema: practicar las que hay o agregar más. */
-export function deckStep(topic?: SparkTopic): StudyStep {
+export function deckStep(topic?: TopicInfo): StudyStep {
   return {
     kind: "link",
     title: "Repasa con tarjetas",
@@ -280,7 +280,7 @@ export function deckStep(topic?: SparkTopic): StudyStep {
 
 /** Un tema con lo que hace falta saber para elegirlo. */
 export interface TopicOption {
-  topic: SparkTopic;
+  topic: TopicInfo;
   level: TopicLevel;
   /** Fecha del próximo repaso; null si nunca se entrenó. */
   nextReview: string | null;

@@ -2,7 +2,7 @@
 
 import type { ComponentType } from "react";
 
-import type { SparkLearningSession, SparkSessionTurn, SparkTopic } from "@/modules/spark/types";
+import type { SparkLearningSession, SparkSessionTurn, TopicInfo } from "@/modules/spark/types";
 
 import { ConnectThemesExperience } from "./experiences/ConnectThemesExperience";
 import { DefendPostureExperience } from "./experiences/DefendPostureExperience";
@@ -13,7 +13,7 @@ import { RealCaseExperience } from "./experiences/RealCaseExperience";
 
 interface ExperienceProps {
   session: SparkLearningSession;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   initialTurns: SparkSessionTurn[];
 }
 

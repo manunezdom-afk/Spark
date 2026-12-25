@@ -1,4 +1,5 @@
 import { extractJsonPayload } from "@/lib/streaming/sse";
+import { firstWords } from "@/lib/utils/text";
 
 import { FAST_MODEL, getClaudeClient, readText } from "./claude";
 
@@ -32,9 +33,4 @@ export async function nameTopic(
     console.error("[name-topic]", err);
   }
   return { title: firstWords(notes), category: null };
-}
-
-export function firstWords(notes: string, count = 7): string {
-  const words = notes.trim().split(/\s+/);
-  return words.slice(0, count).join(" ") + (words.length > count ? "…" : "");
 }

@@ -11,6 +11,7 @@ import type {
   SparkSessionTurn,
   SparkErrorPattern,
   SparkFlashcard,
+  TopicInfo,
 } from '@/modules/spark/types';
 
 import type { CardInfo, CardText } from '@/lib/spark/cards';
@@ -53,18 +54,32 @@ export async function upsertUserContext(
 
 // ── Topics ───────────────────────────────────────────────────
 
+type TopicRow = Omit<SparkTopic, 'has_notes'>;
+
+const toTopic = (stored: TopicRow): SparkTopic => ({
+  ...stored,
+  has_notes: Boolean(stored.summary?.trim()),
+});
+
+const TOPIC_INFO =
+  'id, user_id, title, source_note_ids, tags, category, is_archived, is_demo, kairos_subject_id, kairos_color, created_at, updated_at';
+
+/** Los temas de la persona, sin el texto de sus apuntes. */
 export async function getTopics(
   db: Client,
   userId: string
-): Promise<SparkTopic[]> {
-  return rows<SparkTopic>(
-    await db
-      .from('spark_topics')
-      .select('*')
-      .eq('user_id', userId)
-      .eq('is_archived', false)
-      .order('updated_at', { ascending: false })
-  );
+): Promise<TopicInfo[]> {
+  const own = (columns: string) =>
+    db.from('spark_topics').select(columns).eq('user_id', userId).eq('is_archived', false);
+  const [topics, withNotes] = await Promise.all([
+    own(TOPIC_INFO).order('updated_at', { ascending: false }),
+    own('id').not('summary', 'is', null).neq('summary', ''),
+  ]);
+  const written = new Set(rows<{ id: string }>(withNotes).map((t) => t.id));
+  return rows<Omit<TopicInfo, 'has_notes'>>(topics).map((topic) => ({
+    ...topic,
+    has_notes: written.has(topic.id),
+  }));
 }
 
 export async function getTopicsByIds(
@@ -72,25 +87,26 @@ export async function getTopicsByIds(
   topicIds: string[]
 ): Promise<SparkTopic[]> {
   if (!topicIds.length) return [];
-  return rows<SparkTopic>(
+  return rows<TopicRow>(
     await db
       .from('spark_topics')
       .select('*')
       .in('id', topicIds)
-  );
+  ).map(toTopic);
 }
 
 export async function getTopic(
   db: Client,
   topicId: string
 ): Promise<SparkTopic | null> {
-  return row<SparkTopic>(
+  const stored = row<TopicRow>(
     await db
       .from('spark_topics')
       .select('*')
       .eq('id', topicId)
       .maybeSingle()
   );
+  return stored && toTopic(stored);
 }
 
 export async function createTopic(
@@ -121,7 +137,7 @@ export async function createTopic(
     .select()
     .single();
   if (error) throw new Error(error.message);
-  return data as SparkTopic;
+  return toTopic(data as TopicRow);
 }
 
 export async function updateTopic(
@@ -148,7 +164,7 @@ export async function updateTopic(
     .select()
     .single();
   if (error) throw new Error(error.message);
-  return data as SparkTopic;
+  return toTopic(data as TopicRow);
 }
 
 /**
@@ -195,7 +211,7 @@ export async function getTopicBySubject(
   userId: string,
   subjectId: string
 ): Promise<SparkTopic | null> {
-  const [topic] = rows<SparkTopic>(
+  const [topic] = rows<TopicRow>(
     await db
       .from('spark_topics')
       .select('*')
@@ -204,7 +220,7 @@ export async function getTopicBySubject(
       .order('created_at', { ascending: true })
       .limit(1)
   );
-  return topic ?? null;
+  return topic ? toTopic(topic) : null;
 }
 
 // ── Mastery States ───────────────────────────────────────────
@@ -329,6 +345,29 @@ export async function getSessions(
     .order('started_at', { ascending: false });
   if (status) query = query.eq('status', status);
   return rows<SparkLearningSession>(await query).map(fromStored);
+}
+
+/**
+ * Los temas de cada sesión terminada antes de un momento, sin contar las
+ * pruebas. Las veces que sale un tema son las partes de sus apuntes que ya
+ * trabajó.
+ */
+export async function getTrainedTopicIds(
+  db: Client,
+  userId: string,
+  topicIds: string[],
+  before: string
+): Promise<string[]> {
+  return rows<Pick<SparkLearningSession, 'topic_ids'>>(
+    await db
+      .from('spark_learning_sessions')
+      .select('topic_ids')
+      .eq('user_id', userId)
+      .eq('status', 'completed')
+      .not('engine', 'in', '(test_alternativas,test_desarrollo)')
+      .overlaps('topic_ids', topicIds)
+      .lt('ended_at', before)
+  ).flatMap((session) => session.topic_ids);
 }
 
 /** Cierra una sesión abierta. Devuelve false si ya estaba cerrada. */

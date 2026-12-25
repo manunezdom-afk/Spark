@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, ChevronLeft, CircleAlert, Clock, Flame } from "lucide-react";
+import { ArrowRight, BookOpen, Check, CircleAlert, Clock, Flame } from "lucide-react";
 
 import type { Idea } from "@/lib/spark/recall";
 import type { SessionResult } from "@/lib/spark/session-result";
@@ -8,6 +8,7 @@ import { stepKey } from "@/lib/spark/study-plan";
 import { cn } from "@/lib/utils/cn";
 import { gradeTone, type GradeTone } from "@/lib/utils/grade";
 
+import { BackLink } from "@/components/layout/BackLink";
 import { ChallengeCard } from "@/components/session/experiences/shared/ChallengeCard";
 import { StepRow } from "@/components/training/StepRow";
 import { RichText } from "@/components/ui/rich-text";
@@ -46,16 +47,13 @@ export function ResultLayout({
   const ideas = payload?.type === "score" ? (payload.ideas ?? []) : [];
   // En una prueba, los fallos se ven completos en la revisión.
   const showErrors = payload?.type === "score" && errors.length > 0;
+  const part = topics.length === 1 ? topics[0].part : undefined;
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 md:p-12">
-      <Link
-        href="/dashboard"
-        className="mb-5 inline-flex items-center gap-1 text-[14px] font-medium text-ink-secondary transition-colors hover:text-ink"
-      >
-        <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
+      <BackLink href="/dashboard" className="mb-5">
         Hoy
-      </Link>
+      </BackLink>
 
       <ResultHero
         engine={session.engine}
@@ -63,6 +61,14 @@ export function ResultLayout({
         subject={topics.map((t) => t.title).join(" · ") || "Tema borrado"}
         chips={[
           ...chips,
+          ...(part
+            ? [
+                {
+                  icon: <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />,
+                  text: `Parte ${part.number} de ${part.total}`,
+                },
+              ]
+            : []),
           {
             icon: <Clock className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />,
             text: `${minutes} min`,
@@ -115,6 +121,14 @@ export function ResultLayout({
         <aside className="flex min-w-0 flex-col gap-6">
           <section>
             <h2 className="mb-3 text-[17px] font-semibold tracking-tight text-ink">Qué sigue</h2>
+            {part && (
+              <p className="-mt-1.5 mb-3 text-[14px] leading-snug text-ink-secondary">
+                {part.number < part.total
+                  ? `La próxima sesión sigue con la parte ${part.number + 1} de tus apuntes`
+                  : "Ya pasaste por todos tus apuntes. La próxima sesión vuelve al principio"}
+                : «{part.next}».
+              </p>
+            )}
             <div className="flex flex-col gap-3">
               {next.map((step, i) => (
                 <StepRow key={stepKey(step)} step={step} emphasis={i === 0} narrow />

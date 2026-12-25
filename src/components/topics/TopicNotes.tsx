@@ -1,15 +1,26 @@
 import { ArrowUpRight, BookOpen, ChevronDown, PencilLine } from "lucide-react";
 
 import { kairosSessionUrl } from "@/lib/spark/ecosystem";
+import { cn } from "@/lib/utils/cn";
 
 import { RichText } from "@/components/ui/rich-text";
 
+import { currentPart, type NotesPart } from "@/modules/spark/material";
 import type { SparkTopic, TopicMaterial } from "@/modules/spark/types";
 
 import { EditTopicButton } from "./EditTopicButton";
 
-/** De dónde saca Nova las preguntas: lo pegado en Spark y lo escrito en Kairos. */
-export function TopicNotes({ topic, materials }: { topic: SparkTopic; materials: TopicMaterial[] }) {
+/** De dónde saca Nova las preguntas: lo que trajo a Spark y lo escrito en Kairos. */
+export function TopicNotes({
+  topic,
+  materials,
+  done,
+}: {
+  topic: SparkTopic;
+  materials: TopicMaterial[];
+  /** Sesiones terminadas del tema, sin las pruebas: cada una trabajó una parte. */
+  done: number;
+}) {
   if (!topic.summary && !materials.length) {
     return (
       <EditTopicButton
@@ -22,24 +33,27 @@ export function TopicNotes({ topic, materials }: { topic: SparkTopic; materials:
         <span>
           <span className="block text-[16px] font-semibold tracking-tight text-ink">Agrega tus apuntes</span>
           <span className="mt-0.5 block text-[14px] leading-snug text-ink-secondary">
-            Nova preguntará sobre lo que viste en clase, no sobre el tema en general.
+            Pégalos o sube un PDF, Word o PowerPoint. Nova preguntará sobre lo que viste en clase, no sobre
+            el tema en general.
           </span>
         </span>
       </EditTopicButton>
     );
   }
 
+  const part = currentPart(topic.summary, done);
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-[17px] font-semibold tracking-tight text-ink">Tus apuntes</h2>
+      {part && <Parts part={part} />}
       {topic.summary && (
         <details className="group rounded-3xl border border-black/[0.06] bg-white/80 shadow-soft">
           <summary className="flex cursor-pointer list-none items-start gap-3 rounded-3xl p-5 [&::-webkit-details-marker]:hidden">
             <span className="line-clamp-2 min-w-0 flex-1 text-[15px] leading-relaxed text-ink group-open:hidden">
-              {topic.summary.slice(0, 400)}
+              {topic.summary.slice(0, 400).replace(/^#+\s*/gm, "")}
             </span>
             <span className="hidden flex-1 text-[15px] font-semibold text-ink group-open:block">
-              Lo que pegaste
+              Texto completo
             </span>
             <ChevronDown
               className="mt-0.5 h-5 w-5 shrink-0 text-ink-tertiary transition-transform group-open:rotate-180"
@@ -82,5 +96,32 @@ export function TopicNotes({ topic, materials }: { topic: SparkTopic; materials:
         </ul>
       )}
     </section>
+  );
+}
+
+/** Unos apuntes largos se entrenan de a una parte por sesión. */
+function Parts({ part: { number, total, title } }: { part: NotesPart }) {
+  return (
+    <div className="rounded-3xl border border-black/[0.06] bg-white/80 p-5 shadow-soft">
+      <p className="text-[15px] font-semibold text-ink">
+        Ahora toca la parte {number} de {total}
+      </p>
+      <p className="mt-0.5 text-[14px] leading-snug text-ink-secondary">
+        «{title}». Como son largos, cada sesión trabaja una parte.
+      </p>
+      <div aria-hidden className="mt-3.5 flex gap-1">
+        {Array.from({ length: total }, (_, i) => (
+          <span
+            key={i}
+            className={cn(
+              "h-2 flex-1 rounded-full",
+              i < number - 1 && "bg-spark",
+              i === number - 1 && "bg-spark/35",
+              i > number - 1 && "bg-black/[0.07]",
+            )}
+          />
+        ))}
+      </div>
+    </div>
   );
 }

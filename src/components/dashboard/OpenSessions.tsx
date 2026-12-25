@@ -3,7 +3,7 @@ import Link from "next/link";
 import { DeleteSessionButton } from "@/components/sessions/DeleteSessionButton";
 import { SessionList } from "@/components/sessions/SessionList";
 
-import type { SparkLearningSession, SparkTopic } from "@/modules/spark/types";
+import type { SparkLearningSession, TopicInfo } from "@/modules/spark/types";
 
 const VISIBLE = 2;
 
@@ -13,7 +13,7 @@ export function OpenSessions({
   topics,
 }: {
   sessions: SparkLearningSession[];
-  topics: SparkTopic[];
+  topics: TopicInfo[];
 }) {
   if (!sessions.length) return null;
   return (
@@ -26,7 +26,7 @@ export function OpenSessions({
       {sessions.length > VISIBLE && (
         <Link
           href="/sessions"
-          className="mt-3 inline-block text-[14px] font-medium text-ink-secondary hover:text-ink"
+          className="hit-area mt-3 inline-block text-[14px] font-medium text-ink-secondary hover:text-ink"
         >
           Ver las {sessions.length}
         </Link>

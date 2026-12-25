@@ -4,7 +4,7 @@ import { hexToRgba } from "@/lib/utils/color";
 
 import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
-import type { LearningEngine, SparkLearningSession, SparkTopic } from "@/modules/spark/types";
+import type { LearningEngine, SparkLearningSession, TopicInfo } from "@/modules/spark/types";
 
 import { SessionShell } from "../../SessionShell";
 
@@ -18,7 +18,7 @@ export function SessionLoadingShell({
   evaluating = false,
 }: {
   session: SparkLearningSession;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   evaluating?: boolean;
 }) {
   const theme = getEngineTheme(session.engine);

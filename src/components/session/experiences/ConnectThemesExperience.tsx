@@ -27,7 +27,7 @@ import type {
   GraphNodePayload,
   SparkLearningSession,
   SparkSessionTurn,
-  SparkTopic,
+  TopicInfo,
 } from "@/modules/spark/types";
 
 import { useSessionEngine } from "../useSessionEngine";
@@ -88,7 +88,7 @@ export function ConnectThemesExperience({
   initialTurns,
 }: {
   session: SparkLearningSession;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   initialTurns: SparkSessionTurn[];
 }) {
   const engine = useSessionEngine({ session, initialTurns });
@@ -274,7 +274,7 @@ function ConceptNode({ label }: { label: string }) {
   );
 }
 
-function TopicConstellation({ topics }: { topics: SparkTopic[] }) {
+function TopicConstellation({ topics }: { topics: TopicInfo[] }) {
   return (
     <ul className="flex flex-wrap items-center gap-2" aria-label="Temas que vas a conectar">
       {topics.map((topic) => (

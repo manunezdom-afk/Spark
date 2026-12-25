@@ -5,7 +5,7 @@ import { Check, ChevronDown, Loader2 } from "lucide-react";
 
 import { cn } from "@/lib/utils/cn";
 
-import type { SparkTopic, TopicMaterial } from "@/modules/spark/types";
+import type { TopicInfo, TopicMaterial } from "@/modules/spark/types";
 
 /**
  * Con qué apuntes de Kairos se entrena. Vacío es toda la materia; marcar uno
@@ -16,7 +16,7 @@ export function TopicMaterialPicker({
   selected,
   onChange,
 }: {
-  topic: SparkTopic;
+  topic: TopicInfo;
   selected: Set<string>;
   onChange: (next: Set<string>) => void;
 }) {

@@ -2,7 +2,7 @@ import type { Deadline } from "@/lib/spark/user-context";
 import { daysUntil } from "@/lib/time/days";
 import { plainText } from "@/lib/utils/text";
 
-import type { SparkTopic } from "@/modules/spark/types";
+import type { TopicInfo } from "@/modules/spark/types";
 
 const wordSet = (list: string) => new Set(list.split(" "));
 
@@ -54,13 +54,13 @@ function subjectWords(text: string): string[] {
  */
 export function isExamAbout(
   examName: string | null,
-  topics: Pick<SparkTopic, "title" | "category">[],
+  topics: Pick<TopicInfo, "title" | "category">[],
 ): boolean {
   return !subjectWords(examName ?? "").length || examTopics(examName, topics).length > 0;
 }
 
 /** Los temas que entran en una prueba, según su nombre: «Examen de Historia». */
-export function examTopics<T extends Pick<SparkTopic, "title" | "category">>(
+export function examTopics<T extends Pick<TopicInfo, "title" | "category">>(
   examName: string | null,
   topics: T[],
 ): T[] {

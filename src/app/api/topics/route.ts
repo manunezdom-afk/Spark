@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { firstWords, nameTopic } from "@/lib/ai/name-topic";
+import { nameTopic } from "@/lib/ai/name-topic";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   createTopic,
@@ -10,10 +10,11 @@ import {
   updateTopic,
 } from "@/lib/spark/queries";
 import { clearDemoData } from "@/lib/spark/seed-demo";
+import { firstWords } from "@/lib/utils/text";
+
+import { MAX_NOTES } from "@/modules/spark/material";
 
 const MAX_TITLE = 140;
-/** Un capítulo largo. A Nova le llega recortado (ver modules/spark/material). */
-const MAX_NOTES = 60_000;
 
 export async function GET() {
   const db = await getSupabaseServerClient();

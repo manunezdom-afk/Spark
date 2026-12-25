@@ -4,8 +4,13 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { withNotes } from "@/lib/spark/topic-input";
+import { cn } from "@/lib/utils/cn";
 import { errorMessage, sendJson } from "@/lib/utils/request";
 
+import { NotesFileButton } from "@/components/notes/NotesFileButton";
+import { NotesFileCard } from "@/components/notes/NotesFileCard";
+import { useNotesFile } from "@/components/notes/useNotesFile";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -19,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
+import { MAX_NOTES } from "@/modules/spark/material";
 import type { SparkTopic } from "@/modules/spark/types";
 
 /** Edita un tema: nombre, categoría y los apuntes que Nova usa para preguntar. */
@@ -37,18 +43,21 @@ export function EditTopicButton({
   const [title, setTitle] = useState(topic.title);
   const [category, setCategory] = useState(topic.category ?? "");
   const [notes, setNotes] = useState(topic.summary ?? "");
+  const upload = useNotesFile();
+  const { summary } = withNotes({ title, summary: notes.trim() }, upload.file?.text);
 
   const openDialog = () => {
     setTitle(topic.title);
     setCategory(topic.category ?? "");
     setNotes(topic.summary ?? "");
+    upload.remove();
     setOpen(true);
   };
 
   const save = async () => {
     setBusy(true);
     try {
-      await sendJson("PATCH", `/api/topics/${topic.id}`, { title, category, summary: notes });
+      await sendJson("PATCH", `/api/topics/${topic.id}`, { title, category, summary });
       setOpen(false);
       router.refresh();
     } catch (err) {
@@ -70,6 +79,7 @@ export function EditTopicButton({
             <DialogDescription>Tu progreso no cambia.</DialogDescription>
           </DialogHeader>
           <form
+            {...upload.dropZone}
             className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
@@ -102,18 +112,30 @@ export function EditTopicButton({
               <Textarea
                 id="tema-apuntes"
                 value={notes}
-                rows={10}
-                maxLength={60_000}
+                rows={upload.file ? 5 : 10}
+                maxLength={MAX_NOTES}
                 placeholder="Pega aquí lo que quieres que Nova te pregunte"
-                className="resize-y"
+                className={cn("resize-y", upload.dropping && "border-spark ring-2 ring-spark/25")}
                 onChange={(e) => setNotes(e.target.value)}
               />
+              {upload.file ? (
+                <NotesFileCard notes={upload} disabled={busy} />
+              ) : (
+                <NotesFileButton notes={upload} disabled={busy} className="self-start" />
+              )}
+              {upload.file && notes.trim() && (
+                <p className="text-[13px] leading-snug text-ink-secondary">
+                  {(summary?.length ?? 0) > MAX_NOTES
+                    ? "Con lo que ya tienes no cabe entero: el final del archivo queda fuera. Para eso, crea otro tema."
+                    : "Se agrega después de lo que ya tienes."}
+                </p>
+              )}
             </div>
             <DialogFooter className="gap-2">
               <Button variant="outline" type="button" onClick={() => setOpen(false)} disabled={busy}>
                 Cancelar
               </Button>
-              <Button variant="spark" type="submit" disabled={busy || !title.trim()}>
+              <Button variant="spark" type="submit" disabled={busy || upload.reading || !title.trim()}>
                 {busy ? "Guardando…" : "Guardar"}
               </Button>
             </DialogFooter>

@@ -13,7 +13,7 @@ import { HINT_MESSAGE } from "@/modules/spark/conversation";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
 import { averageGrade, readSocratic, SOCRATIC_LAYERS } from "@/modules/spark/progress";
 import type { SocraticProgress, SocraticStep } from "@/modules/spark/progress";
-import type { SparkLearningSession, SparkSessionTurn, SparkTopic } from "@/modules/spark/types";
+import type { SparkLearningSession, SparkSessionTurn, TopicInfo } from "@/modules/spark/types";
 
 import { useSessionEngine } from "../useSessionEngine";
 import { AnswerBox } from "./shared/AnswerBox";
@@ -38,7 +38,7 @@ export function GuidedQuestionsExperience({
   initialTurns,
 }: {
   session: SparkLearningSession;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   initialTurns: SparkSessionTurn[];
 }) {
   const engine = useSessionEngine({ session, initialTurns });

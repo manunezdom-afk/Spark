@@ -15,7 +15,7 @@ import {
   readDuel,
   type DuelRound,
 } from "@/modules/spark/progress";
-import type { SparkLearningSession, SparkSessionTurn, SparkTopic } from "@/modules/spark/types";
+import type { SparkLearningSession, SparkSessionTurn, TopicInfo } from "@/modules/spark/types";
 
 import { useSessionEngine, type SessionEngine } from "../useSessionEngine";
 import { AnswerBox } from "./shared/AnswerBox";
@@ -67,7 +67,7 @@ export function DefendPostureExperience({
   initialTurns,
 }: {
   session: SparkLearningSession;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   initialTurns: SparkSessionTurn[];
 }) {
   const engine = useSessionEngine({ session, initialTurns });

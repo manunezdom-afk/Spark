@@ -9,7 +9,7 @@ import { NovaOut } from "@/components/account/NovaOut";
 import { Button } from "@/components/ui/button";
 
 import { getEngineTheme } from "@/modules/spark/engines/themes";
-import type { LearningEngine, SparkLearningSession, SparkTopic } from "@/modules/spark/types";
+import type { LearningEngine, SparkLearningSession, TopicInfo } from "@/modules/spark/types";
 
 import { SessionShell } from "../../SessionShell";
 import type { SessionEngine } from "../../useSessionEngine";
@@ -30,7 +30,7 @@ export function MethodStage({
   children,
 }: {
   session: SparkLearningSession;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   engine: SessionEngine;
   phases: Phases;
   /** El método llegó a su cierre: ya no queda nada por responder. */

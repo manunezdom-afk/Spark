@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useDeferredValue, useMemo, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, ChevronDown, Lightbulb, Loader2, PencilLine, X } from "lucide-react";
 import { toast } from "sonner";
@@ -19,11 +19,15 @@ import { ofTopic } from "@/lib/utils/text";
 import { useDraft } from "@/lib/utils/use-draft";
 import { useGrowingField } from "@/lib/utils/use-growing-field";
 
+import { NotesFileButton } from "@/components/notes/NotesFileButton";
+import { NotesFileCard } from "@/components/notes/NotesFileCard";
+import { useNotesFile } from "@/components/notes/useNotesFile";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
 import { MAX_ANSWER_CHARS } from "@/modules/spark/conversation";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
+import { MAX_NOTES } from "@/modules/spark/material";
 import type { SparkLearningSession, SparkTopic } from "@/modules/spark/types";
 
 import { SessionShell } from "../SessionShell";
@@ -43,7 +47,7 @@ const LEAD = "mt-2 max-w-xl text-[15px] leading-relaxed text-ink-secondary md:te
 export function RecallExperience({
   session,
   topic,
-  ideas: ownIdeas,
+  ideas,
   written,
 }: {
   session: SparkLearningSession;
@@ -53,7 +57,6 @@ export function RecallExperience({
   /** Lo que ya había escrito, si vuelve a la sesión. */
   written: string | null;
 }) {
-  const [ideas, setIdeas] = useState(ownIdeas);
   const [text, setText] = useDraft(
     `${session.id}:recuerdo`,
     written && written !== NOTHING ? written : "",
@@ -101,7 +104,7 @@ export function RecallExperience({
             onBack={() => setComparing(false)}
           />
         ) : (
-          <NotesStep topic={topic} onReady={setIdeas} onBack={() => setComparing(false)} />
+          <NotesStep topic={topic} onBack={() => setComparing(false)} />
         )}
       </div>
     </SessionShell>
@@ -147,8 +150,11 @@ function WriteStep({
 
   return (
     <ChallengeCard engine="recall" label="Sin mirar tus apuntes">
-      <h1 className={TITLE}>¿Qué recuerdas {ofTopic(topic.title)}?</h1>
+      <h1 className={TITLE}>
+        ¿Qué recuerdas {topic.part ? `de «${topic.part.title}»` : ofTopic(topic.title)}?
+      </h1>
       <p className={LEAD}>
+        {topic.part && `Hoy toca la parte ${topic.part.number} de ${topic.part.total} de tus apuntes. `}
         Escribe todo lo que te salga, con tus palabras y en cualquier orden.{" "}
         {found.length
           ? "Las luces se encienden con cada idea de tus apuntes que aparece."
@@ -411,62 +417,64 @@ function IdeaRow({
 // ── Sin apuntes ──────────────────────────────────────────────
 
 /** El tema no tiene con qué comparar: se pegan los apuntes aquí mismo. */
-function NotesStep({
-  topic,
-  onReady,
-  onBack,
-}: {
-  topic: SparkTopic;
-  onReady: (ideas: string[]) => void;
-  onBack: () => void;
-}) {
+function NotesStep({ topic, onBack }: { topic: SparkTopic; onBack: () => void }) {
+  const router = useRouter();
   const [notes, setNotes] = useDraft(`${topic.id}:apuntes`);
-  const [busy, setBusy] = useState(false);
-  const all = [topic.summary, notes.trim()].filter(Boolean).join("\n\n");
+  const upload = useNotesFile();
+  const [saving, setSaving] = useState(false);
+  const [loading, startLoading] = useTransition();
+  const busy = saving || loading;
+  const added = [notes.trim(), upload.file?.text].filter(Boolean).join("\n\n");
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    const ideas = splitIdeas(all);
-    if (ideas.length < MIN_IDEAS) {
+    if (splitIdeas(`${topic.summary ?? ""}\n${added}`).length < MIN_IDEAS) {
       toast.error("Necesito un poco más: al menos tres ideas completas para comparar.");
       return;
     }
-    setBusy(true);
+    setSaving(true);
     try {
-      await sendJson("PATCH", `/api/topics/${topic.id}`, { summary: all });
+      await sendJson("PATCH", `/api/topics/${topic.id}`, { add_notes: added });
       setNotes("");
       window.scrollTo({ top: 0 });
-      onReady(ideas);
+      // Al volver a cargar llegan las ideas con que se compara.
+      startLoading(() => router.refresh());
     } catch (err) {
-      setBusy(false);
       toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
     <>
       <ChallengeCard engine="recall" label="Falta con qué comparar">
-        <h1 className={TITLE}>Pega tus apuntes {ofTopic(topic.title)}</h1>
+        <h1 className={TITLE}>Trae tus apuntes {ofTopic(topic.title)}</h1>
         <p className={LEAD}>
-          De un documento, una página o un resumen. Quedan guardados en el tema y sirven para todos los métodos.
+          Pégalos o sube un archivo. Quedan guardados en el tema y sirven para todos los métodos.
         </p>
-        <form onSubmit={(e) => void save(e)}>
+        <form {...upload.dropZone} onSubmit={(e) => void save(e)}>
           <Textarea
             value={notes}
             rows={9}
-            maxLength={60_000}
+            maxLength={MAX_NOTES}
             disabled={busy}
             aria-label={`Tus apuntes ${ofTopic(topic.title)}`}
             placeholder="Pega aquí el texto"
             onChange={(e) => setNotes(e.target.value)}
-            className="mt-5 max-h-[55vh] min-h-[220px] overflow-y-auto text-[16px]"
-            style={{ borderColor: hexToRgba(theme.accent, 0.24) }}
+            className={cn(
+              "mt-5 max-h-[55vh] overflow-y-auto text-[16px]",
+              upload.file ? "min-h-[88px]" : "min-h-[220px]",
+            )}
+            style={{ borderColor: hexToRgba(theme.accent, upload.dropping ? 0.8 : 0.24) }}
           />
-          <div className="mt-5 flex justify-end">
+          <NotesFileCard notes={upload} disabled={busy} className="mt-3" />
+          <div className="mt-5 flex flex-wrap justify-between gap-3">
+            {upload.file ? <span /> : <NotesFileButton notes={upload} disabled={busy} className="h-12" />}
             <Button
               type="submit"
               size="lg"
-              disabled={busy || !notes.trim()}
+              disabled={busy || upload.reading || !added}
               className="w-full text-white sm:w-auto"
               style={{ background: theme.coachGradient }}
             >

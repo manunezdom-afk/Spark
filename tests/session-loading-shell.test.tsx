@@ -37,6 +37,7 @@ const topics: SparkTopic[] = [
     user_id: "user_1",
     title: "Marketing Digital",
     summary: null,
+    has_notes: false,
     source_note_ids: [],
     tags: [],
     category: null,

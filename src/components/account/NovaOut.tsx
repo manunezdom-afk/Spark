@@ -10,7 +10,7 @@ import { deckStep, recallStep } from "@/lib/spark/study-plan";
 import { StepRow } from "@/components/training/StepRow";
 import { Button } from "@/components/ui/button";
 
-import type { SparkTopic } from "@/modules/spark/types";
+import type { TopicInfo } from "@/modules/spark/types";
 
 /**
  * Nova no puede contestar: se acabaron las respuestas del día o no está.
@@ -23,7 +23,7 @@ export function NovaOut({
   onRetry,
 }: {
   message: string;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   /** Interrumpe algo ya empezado: hay que decir que no se perdió. */
   saved?: boolean;
   onRetry?: () => void;

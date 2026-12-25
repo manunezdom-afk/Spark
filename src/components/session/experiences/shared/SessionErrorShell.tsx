@@ -9,7 +9,7 @@ import { NovaOut } from "@/components/account/NovaOut";
 import { Button } from "@/components/ui/button";
 
 import { getEngineTheme } from "@/modules/spark/engines/themes";
-import type { SparkLearningSession, SparkTopic } from "@/modules/spark/types";
+import type { SparkLearningSession, TopicInfo } from "@/modules/spark/types";
 
 import { SessionShell } from "../../SessionShell";
 
@@ -21,7 +21,7 @@ export function SessionErrorShell({
   onRetry,
 }: {
   session: SparkLearningSession;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   message: string | null;
   onRetry: () => void;
 }) {

@@ -8,6 +8,7 @@ import {
   getSessionTurns,
   getTopicsByIds,
 } from "@/lib/spark/queries";
+import { getSessionTopics } from "@/lib/spark/session-topics";
 import { activeMinutes, computeStreak } from "@/lib/spark/stats";
 import {
   cardsStep,
@@ -25,7 +26,7 @@ import type {
   ScorePayload,
   SparkLearningSession,
   SparkSessionTurn,
-  SparkTopic,
+  TopicInfo,
   TestResultPayload,
 } from "@/modules/spark/types";
 
@@ -42,7 +43,7 @@ export interface MasteryRow {
 
 export interface SessionResult {
   turns: SparkSessionTurn[];
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   /** Falta solo si una sesión antigua no guardó el detalle. */
   payload: ScorePayload | TestResultPayload | null;
   minutes: number;
@@ -67,7 +68,8 @@ export async function getSessionResult(
   const userId = session.user_id;
   const [turns, topics, cards, mastery, openErrors, recent] = await Promise.all([
     getSessionTurns(db, session.id),
-    getTopicsByIds(db, session.topic_ids),
+    // Una prueba es de todos los apuntes; las demás, de la parte que tocaba.
+    isTest(session.engine) ? getTopicsByIds(db, session.topic_ids) : getSessionTopics(db, session),
     getFlashcardsBySession(db, session.id),
     getAllMastery(db, userId),
     getErrorPatterns(db, userId, session.topic_ids, 100),

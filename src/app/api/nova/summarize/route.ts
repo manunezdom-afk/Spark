@@ -12,7 +12,10 @@ import {
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 
-import { clipMaterial } from "@/modules/spark/material";
+import { spreadMaterial } from "@/modules/spark/material";
+
+/** Un resumen lee más que una sesión: unas 13 páginas enteras. */
+const SUMMARY_LIMIT = 36_000;
 
 interface RequestBody {
   topicId?: string;
@@ -82,7 +85,7 @@ export async function POST(req: Request) {
   ]);
   const m = mastery[0];
 
-  const material = clipMaterial(topic.summary);
+  const material = spreadMaterial(topic.summary, SUMMARY_LIMIT);
   const lines: string[] = [
     `Tema: ${topic.title}`,
     material ? `Apuntes: ${material}` : "",

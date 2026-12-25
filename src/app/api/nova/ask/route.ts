@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { FAST_MODEL, friendlyAIError, getClaudeClient, readText } from "@/lib/ai/claude";
 import { NOVA_HELP_SYSTEM } from "@/lib/nova/system-prompts";
+import { findMaterial } from "@/lib/spark/find-material";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 import { limitMessage } from "@/lib/spark/limits";
 import {
@@ -11,6 +12,7 @@ import {
   getErrorPatterns,
   getNextDeadline,
   getSessions,
+  getTopic,
   getTopics,
   getUserContext,
   spendAiUse,
@@ -23,7 +25,6 @@ import { formatDaysAhead } from "@/lib/time/relative";
 import { getUserTimeZone } from "@/lib/time/user-zone";
 
 import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
-import { clipMaterial } from "@/modules/spark/material";
 
 interface Exchange {
   question: string;
@@ -60,7 +61,7 @@ export async function POST(req: Request) {
   const usage = await getAiUsage(db, user);
   if (!usage.left) return NextResponse.json({ error: limitMessage(usage) }, { status: 429 });
 
-  const situation = await describeSituation(db, user.id, body.topicId).catch((err: unknown) => {
+  const situation = await describeSituation(db, user.id, question, body.topicId).catch((err: unknown) => {
     console.error("[nova/ask] no se pudo reunir el contexto", err);
     return "(Sus datos no están disponibles en este momento.)";
   });
@@ -101,7 +102,12 @@ export async function POST(req: Request) {
 type Client = Awaited<ReturnType<typeof getSupabaseServerClient>>;
 
 /** Lo que Nova necesita saber de la persona para aconsejarla. */
-async function describeSituation(db: Client, userId: string, topicId?: string): Promise<string> {
+async function describeSituation(
+  db: Client,
+  userId: string,
+  question: string,
+  topicId?: string,
+): Promise<string> {
   const now = new Date();
   const timeZone = await getUserTimeZone();
   const [profile, topics, mastery, errors, cardsDue, deadline, sessions] = await Promise.all([
@@ -149,8 +155,10 @@ async function describeSituation(db: Client, userId: string, topicId?: string): 
   const topic = topicId ? topics.find((t) => t.id === topicId) : undefined;
   if (topic) {
     lines.push(`\n# TEMA QUE TIENE ABIERTO: ${topic.title}`);
-    const material = clipMaterial(topic.summary);
-    if (material) lines.push(`Sus apuntes:\n${material}`);
+    const material = topic.has_notes
+      ? findMaterial((await getTopic(db, topic.id))?.summary ?? null, question)
+      : null;
+    if (material) lines.push(`Lo que dicen sus apuntes:\n${material}`);
     const pending = errors.filter((e) => e.topic_id === topic.id);
     if (pending.length) {
       lines.push(`Errores por corregir:\n${pending.slice(0, 5).map((e) => `- ${e.description}`).join("\n")}`);

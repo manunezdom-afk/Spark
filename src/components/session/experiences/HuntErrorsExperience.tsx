@@ -26,7 +26,7 @@ import type {
   DebuggerError,
   SparkLearningSession,
   SparkSessionTurn,
-  SparkTopic,
+  TopicInfo,
 } from "@/modules/spark/types";
 
 import { useSessionEngine } from "../useSessionEngine";
@@ -51,7 +51,7 @@ export function HuntErrorsExperience({
   initialTurns,
 }: {
   session: SparkLearningSession;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   initialTurns: SparkSessionTurn[];
 }) {
   const engine = useSessionEngine({ session, initialTurns });
@@ -260,15 +260,17 @@ function MarkableSentence({
           e.preventDefault();
           onToggle();
         }}
+        // El borde transparente llega hasta la línea vecina: entre dos líneas
+        // también se marca.
         className={cn(
-          "cursor-pointer rounded-md box-decoration-clone px-1 py-0.5 transition-colors",
+          "cursor-pointer rounded-[12px/16px] border-y-4 border-transparent box-decoration-clone bg-clip-padding px-1 py-0.5 transition-colors",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           !marked && "hover:bg-black/[0.05]",
         )}
         style={
           marked
             ? {
-                background: hexToRgba(theme.accent, 0.18),
+                backgroundColor: hexToRgba(theme.accent, 0.18),
                 boxShadow: `inset 0 -2px 0 ${theme.accent}`,
               }
             : undefined

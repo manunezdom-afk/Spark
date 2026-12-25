@@ -9,7 +9,11 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
-import type { LearningEngine, SparkTopic } from "@/modules/spark/types";
+import type { NotesPart } from "@/modules/spark/material";
+import type { LearningEngine, TopicInfo } from "@/modules/spark/types";
+
+/** Va primero: en un teléfono, el nombre del tema se corta. */
+const partLabel = ({ number, total }: NotesPart) => `Parte ${number} de ${total} · `;
 
 /**
  * Marco común de una sesión: cabecera con el método y el tema, avance y
@@ -23,7 +27,7 @@ export function SessionShell({
   children,
 }: {
   engine: LearningEngine;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   hudSlot?: ReactNode;
   /** Terminar antes de completar el método. Sin valor, no se ofrece. */
   finishEarly?: { enabled: boolean; onFinish: () => void };
@@ -45,7 +49,7 @@ export function SessionShell({
         style={{ background: theme.stageGlow }}
       />
 
-      <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-background/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-black/[0.05] bg-background/90 backdrop-blur-xl">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 opacity-60"
@@ -56,7 +60,7 @@ export function SessionShell({
             href="/dashboard"
             aria-label="Salir. Tu avance queda guardado."
             title="Tu avance queda guardado"
-            className="-ml-1 inline-flex items-center gap-1 rounded-full py-2 pr-2 text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink"
+            className="hit-area -ml-1 inline-flex items-center gap-1 rounded-full py-2 pr-2 text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink"
           >
             <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
             <span className="hidden sm:inline">Salir</span>
@@ -71,6 +75,7 @@ export function SessionShell({
           <div className="min-w-0 flex-1 leading-tight">
             <div className="truncate text-[14px] font-semibold text-ink">{ENGINE_LABELS[engine]}</div>
             <div className="truncate text-[12px] text-ink-secondary">
+              {topics.length === 1 && topics[0].part && partLabel(topics[0].part)}
               {topics.map((t) => t.title).join(" · ")}
             </div>
           </div>

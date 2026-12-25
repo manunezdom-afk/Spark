@@ -1,11 +1,12 @@
 // Prompts para el simulador de pruebas de Spark.
 // Usados por /api/tests/generate y /api/tests/submit.
 
-import { fitMaterial } from '@/modules/spark/material';
+import { fitMaterial, MATERIAL_LIMIT, spreadMaterial } from '@/modules/spark/material';
 import type { SparkTopic, TestQuestion, TestAnswer } from '@/modules/spark/types';
 
 function topicsText(topics: SparkTopic[]): string {
-  const materials = fitMaterial(topics.map((t) => t.summary ?? ''));
+  // De unos apuntes largos, pasajes de todas sus partes: la prueba es del tema entero.
+  const materials = fitMaterial(topics.map((t) => t.summary ?? ''), MATERIAL_LIMIT, spreadMaterial);
   return topics
     .map((t, i) => `- ${t.title}${materials[i] ? `: ${materials[i]}` : ''}`)
     .join('\n');

@@ -8,7 +8,6 @@ import {
   appendTurn,
   getNextTurnIndex,
   getUserContext,
-  getTopicsByIds,
   getMasteryStates,
   getErrorPatterns,
   getAiUsage,
@@ -18,6 +17,7 @@ import { limitMessage, lowUsageWarning } from "@/lib/spark/limits";
 import { isTest } from "@/lib/spark/study-plan";
 import { emptyUserContext } from "@/lib/spark/user-context";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
+import { getSessionTopics } from "@/lib/spark/session-topics";
 import { sseStream, extractJsonPayload, stripJsonBlock, type SSEEvent } from "@/lib/streaming/sse";
 import { buildMasterSystemPrompt } from "@/modules/spark/prompts/master-system";
 import { buildPayloadRepairRequest } from "@/modules/spark/prompts/payload-formats";
@@ -88,7 +88,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
 
   const [userCtx, topics, mastery, errors] = await Promise.all([
     getUserContext(db, user.id),
-    getTopicsByIds(db, session.topic_ids),
+    getSessionTopics(db, session),
     getMasteryStates(db, user.id, session.topic_ids),
     getErrorPatterns(db, user.id, session.topic_ids),
   ]);

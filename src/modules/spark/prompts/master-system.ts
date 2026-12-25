@@ -1,7 +1,7 @@
 import { upcomingDates } from '@/lib/spark/user-context';
 
 import { fitMaterial } from '../material';
-import type { EngineContext, LearningEngine } from '../types';
+import type { EngineContext, LearningEngine, TopicInfo } from '../types';
 import { buildOutputFormat } from './payload-formats';
 
 // ── Master System Prompt Builder ─────────────────────────────
@@ -57,7 +57,7 @@ function buildTopicsContext(ctx: EngineContext): string {
       .join(' · ');
     return [
       `${i + 1}. **${topic.title}**${meta ? ` (${meta})` : ''}`,
-      material ? `   Material: ${material}` : null,
+      material ? `   ${materialLabel(topic.part)}: ${material}` : null,
     ]
       .filter(Boolean)
       .join('\n');
@@ -71,6 +71,11 @@ ${lines.join('\n')}
 Toda la sesión trata de ${ctx.topics.length === 1 ? 'este tema' : 'estos temas'}. Parte del material disponible; si es breve, complétalo con lo que se enseña normalmente sobre el tema, con datos correctos. Nunca atribuyas a los apuntes algo que no está en ellos.
 `.trim();
 }
+
+const materialLabel = (part: TopicInfo['part']) =>
+  part
+    ? `Material (parte ${part.number} de ${part.total} de sus apuntes: entrena solo esta, las otras van en otras sesiones)`
+    : 'Material';
 
 // ─────────────────────────────────────────────────────────────
 function buildUserContext(ctx: EngineContext): string {

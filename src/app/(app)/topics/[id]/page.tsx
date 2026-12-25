@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowUpRight, ChevronLeft } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 
 import { isDue } from "@/lib/spark/cards";
 import { kairosSubjectUrl } from "@/lib/spark/ecosystem";
@@ -18,6 +18,7 @@ import {
   cardsStep,
   deckStep,
   endsWithoutNova,
+  isTest,
   methodsFor,
   rankTopics,
   recallStep,
@@ -33,6 +34,7 @@ import { formatDay } from "@/lib/time/relative";
 import { getUserTimeZone } from "@/lib/time/user-zone";
 
 import { ErrorPatternList } from "@/components/errors/ErrorPatternList";
+import { BackLink } from "@/components/layout/BackLink";
 import { MasteryRing } from "@/components/mastery/MasteryRing";
 import { MasteryChart } from "@/components/progress/MasteryChart";
 import { SessionList } from "@/components/sessions/SessionList";
@@ -129,13 +131,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
     <div className="mx-auto flex w-full max-w-5xl animate-fade-up flex-col gap-8 px-4 py-6 md:gap-10 md:p-12">
       <div>
         <div className="mb-5 flex items-center justify-between gap-3">
-          <Link
-            href="/topics"
-            className="inline-flex items-center gap-1 text-[14px] font-medium text-ink-secondary transition-colors hover:text-ink"
-          >
-            <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
-            Temas
-          </Link>
+          <BackLink href="/topics">Temas</BackLink>
           <div className="flex items-center gap-1">
             <EditTopicButton topic={topic} className={`${ACTION_CLASS} hover:text-ink`}>
               Editar
@@ -184,7 +180,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
           <h2 className="text-[17px] font-semibold tracking-tight text-ink">También puedes</h2>
           <Link
             href={`/sessions/new?topic=${id}`}
-            className="shrink-0 text-[14px] font-semibold text-spark-deep hover:underline"
+            className="hit-area shrink-0 text-[14px] font-semibold text-spark-deep hover:underline"
           >
             Ver todos los métodos
           </Link>
@@ -207,7 +203,11 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
 
       <TopicCards topic={topic} cards={cards} until={today} fromKairos={materials.length > 0} />
 
-      <TopicNotes topic={topic} materials={materials} />
+      <TopicNotes
+        topic={topic}
+        materials={materials}
+        done={completed.filter((s) => !isTest(s.engine)).length}
+      />
 
       {completed.length > 0 && (
         <section>

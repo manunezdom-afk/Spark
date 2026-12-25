@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import { deleteTopics, getTopic, updateTopic } from "@/lib/spark/queries";
+import { MAX_NOTES } from "@/modules/spark/material";
 import type { SparkTopic } from "@/modules/spark/types";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -30,7 +31,10 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
   }
 
   // Solo se aceptan los campos que el usuario puede editar.
-  const body = (await request.json().catch(() => ({}))) as Partial<SparkTopic>;
+  const body = (await request.json().catch(() => ({}))) as Partial<SparkTopic> & {
+    /** Apuntes que se suman a los que ya tiene. */
+    add_notes?: string;
+  };
   const patch: Parameters<typeof updateTopic>[2] = {};
   if (typeof body.title === "string") {
     if (!body.title.trim()) {
@@ -38,7 +42,12 @@ export async function PATCH(request: NextRequest, { params }: RouteContext) {
     }
     patch.title = body.title.trim();
   }
-  if (body.summary === null || typeof body.summary === "string") patch.summary = body.summary?.trim() || null;
+  if (body.summary === null || typeof body.summary === "string") {
+    patch.summary = body.summary?.trim().slice(0, MAX_NOTES) || null;
+  }
+  if (typeof body.add_notes === "string" && body.add_notes.trim()) {
+    patch.summary = [existing.summary, body.add_notes.trim()].filter(Boolean).join("\n\n").slice(0, MAX_NOTES);
+  }
   if (body.category === null || typeof body.category === "string") patch.category = body.category?.trim() || null;
   if (Array.isArray(body.tags)) patch.tags = body.tags.filter((t) => typeof t === "string");
   if (typeof body.is_archived === "boolean") patch.is_archived = body.is_archived;

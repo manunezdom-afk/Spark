@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { readTopicInput } from "@/lib/spark/topic-input";
 import { cn } from "@/lib/utils/cn";
 import { errorMessage, postJson } from "@/lib/utils/request";
 
+import { NotesFileButton } from "@/components/notes/NotesFileButton";
+import { NotesFileCard } from "@/components/notes/NotesFileCard";
+import { useTopicInput } from "@/components/notes/useNotesFile";
 import { Button } from "@/components/ui/button";
 
 import type { SparkTopic } from "@/modules/spark/types";
@@ -18,8 +20,8 @@ import { createSession } from "./useStartSession";
 const IDEAS = ["La fotosíntesis", "Oferta y demanda", "La Revolución francesa", "Derivadas"];
 
 /**
- * El camino más corto de Spark: escribes un tema o pegas tus apuntes y ya
- * estás entrenando, sin pasar por ninguna configuración.
+ * El camino más corto de Spark: escribes un tema, pegas tus apuntes o subes un
+ * archivo y ya estás entrenando, sin pasar por ninguna configuración.
  */
 export function QuickStart({
   title,
@@ -37,11 +39,10 @@ export function QuickStart({
   const id = useId();
   const ref = useRef<HTMLTextAreaElement>(null);
   /** Si la sesión falla después de crear el tema, reintentar no lo duplica. */
-  const created = useRef<{ text: string; topicId: string } | null>(null);
-  const [text, setText] = useState("");
+  const created = useRef<{ input: string; topicId: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const { title: topicTitle, summary } = readTopicInput(text);
-  const ready = Boolean(topicTitle || summary) && !busy;
+  const { text, setText, title: topicTitle, summary, notes } = useTopicInput();
+  const ready = Boolean(topicTitle || summary) && !busy && !notes.reading;
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -53,13 +54,14 @@ export function QuickStart({
   const start = async () => {
     if (!ready) return;
     setBusy(true);
+    const input = `${topicTitle}\n${summary}`;
     try {
-      if (created.current?.text !== text) {
+      if (created.current?.input !== input) {
         const { topic } = await postJson<{ topic: SparkTopic }>("/api/topics", {
           title: topicTitle,
           summary,
         });
-        created.current = { text, topicId: topic.id };
+        created.current = { input, topicId: topic.id };
       }
       const session = await createSession({
         engine: withoutNova ? "recall" : "socratic",
@@ -74,7 +76,12 @@ export function QuickStart({
 
   return (
     <form
-      className={cn("rounded-[28px] bg-gradient-spark p-[1.5px] shadow-soft", className)}
+      {...notes.dropZone}
+      className={cn(
+        "rounded-[28px] bg-gradient-spark p-[1.5px] shadow-soft transition-shadow",
+        notes.dropping && "ring-4 ring-spark/25",
+        className,
+      )}
       onSubmit={(e) => {
         e.preventDefault();
         void start();
@@ -91,11 +98,12 @@ export function QuickStart({
             value={text}
             rows={1}
             disabled={busy}
-            placeholder="Escribe un tema o pega tus apuntes"
+            placeholder={notes.file ? "Nombre del tema (opcional)" : "Escribe un tema o pega tus apuntes"}
             className="min-h-[48px] w-full flex-1 resize-none rounded-2xl border border-black/[0.08] bg-surface-subtle px-4 py-3 text-[16px] leading-snug text-ink outline-none transition-colors placeholder:text-ink-tertiary focus:border-spark/60 focus:bg-white disabled:opacity-70"
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !summary && !e.nativeEvent.isComposing) {
+              const oneLine = !summary || notes.file;
+              if (e.key === "Enter" && !e.shiftKey && oneLine && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 void start();
               }
@@ -115,33 +123,40 @@ export function QuickStart({
             )}
           </Button>
         </div>
-        {summary ? (
+        <NotesFileCard notes={notes} disabled={busy} className="mt-3" />
+        {summary && (
           <p className="mt-3 text-[13px] text-ink-secondary">
             {withoutNova
               ? "Escribirás lo que recuerdas y lo compararás con estos apuntes."
               : "Nova te preguntará a partir de estos apuntes."}{" "}
             Quedan guardados como un tema.
           </p>
-        ) : (
-          showIdeas && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="text-[13px] text-ink-secondary">Por ejemplo:</span>
-              {IDEAS.map((idea) => (
-                <button
-                  key={idea}
-                  type="button"
-                  disabled={busy}
-                  className="h-9 rounded-full border border-black/[0.08] bg-white px-3.5 text-[13px] font-medium text-ink-secondary transition-colors hover:border-spark/50 hover:text-ink"
-                  onClick={() => {
-                    setText(idea);
-                    ref.current?.focus();
-                  }}
-                >
-                  {idea}
-                </button>
-              ))}
-            </div>
-          )
+        )}
+        {!notes.file && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <NotesFileButton notes={notes} disabled={busy} />
+            {showIdeas && !summary && (
+              <>
+                <span className="px-1 text-[13px] text-ink-secondary max-sm:w-full">
+                  o prueba con
+                </span>
+                {IDEAS.map((idea) => (
+                  <button
+                    key={idea}
+                    type="button"
+                    disabled={busy}
+                    className="h-10 rounded-full border border-black/[0.08] bg-white px-3.5 text-[13px] font-medium text-ink-secondary transition-colors hover:border-spark/50 hover:text-ink"
+                    onClick={() => {
+                      setText(idea);
+                      ref.current?.focus();
+                    }}
+                  >
+                    {idea}
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
         )}
       </div>
     </form>

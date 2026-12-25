@@ -24,3 +24,9 @@ export function ofTopic(title: string): string {
   if (/^El\s/.test(title)) return `del ${title.slice(3)}`;
   return `de ${/^(?:La|Los|Las)\s/.test(title) ? title[0].toLowerCase() + title.slice(1) : title}`;
 }
+
+/** Las primeras palabras de un texto, para nombrarlo cuando no tiene título. */
+export function firstWords(notes: string, count = 7): string {
+  const words = notes.trim().split(/\s+/);
+  return words.slice(0, count).join(" ") + (words.length > count ? "…" : "");
+}

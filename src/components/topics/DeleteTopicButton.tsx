@@ -8,14 +8,14 @@ import { errorMessage, sendJson } from "@/lib/utils/request";
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
-import type { SparkTopic } from "@/modules/spark/types";
+import type { TopicInfo } from "@/modules/spark/types";
 
 export function DeleteTopicButton({
   topic,
   className,
   children,
 }: {
-  topic: SparkTopic;
+  topic: TopicInfo;
   className?: string;
   children: ReactNode;
 }) {

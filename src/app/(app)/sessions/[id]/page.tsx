@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 
-import { getSession, getSessionTurns, getTopicsByIds } from "@/lib/spark/queries";
+import { getSession, getSessionTurns } from "@/lib/spark/queries";
+import { getSessionTopics } from "@/lib/spark/session-topics";
 import { isTest, sessionHref } from "@/lib/spark/study-plan";
 import { getTopicIdeas } from "@/lib/spark/topic-ideas";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
@@ -29,7 +30,7 @@ export default async function SessionPage({ params }: RouteParams) {
 
   const [turns, topics] = await Promise.all([
     getSessionTurns(db, id),
-    getTopicsByIds(db, session.topic_ids),
+    getSessionTopics(db, session),
   ]);
 
   // De memoria no conversa con Nova: compara con los apuntes del tema.
@@ -45,5 +46,12 @@ export default async function SessionPage({ params }: RouteParams) {
       />
     );
   }
-  return <MethodRenderer session={session} topics={topics} initialTurns={turns} />;
+  // La pantalla no necesita los apuntes: los lee el servidor en cada turno.
+  return (
+    <MethodRenderer
+      session={session}
+      topics={topics.map((topic) => ({ ...topic, summary: null }))}
+      initialTurns={turns}
+    />
+  );
 }

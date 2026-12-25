@@ -9,7 +9,7 @@ import { GradeChip } from "@/components/ui/grade-chip";
 
 import { ENGINE_LABELS } from "@/modules/spark/engines/catalog";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
-import type { SparkLearningSession, SparkTopic } from "@/modules/spark/types";
+import type { SparkLearningSession, TopicInfo } from "@/modules/spark/types";
 
 import { DeleteSessionButton } from "./DeleteSessionButton";
 
@@ -21,7 +21,7 @@ export function SessionList({
 }: {
   sessions: SparkLearningSession[];
   /** Sin temas (en la ficha de uno), el título de cada fila es el método. */
-  topics?: SparkTopic[];
+  topics?: TopicInfo[];
   deletable?: boolean;
 }) {
   return (

@@ -112,7 +112,7 @@ const stem = (word: string) =>
   hasDigit(word) ? word : word.replace(word.length > 4 ? /e?s$/ : /$^/, "").slice(0, 6).replace(/[aeo]$/, "");
 
 /** Las palabras con peso de un texto, sin repetir. */
-function words(text: string): string[] {
+export function words(text: string): string[] {
   const own = plainText(text)
     .split(" ")
     .filter((w) => (w.length > 2 || hasDigit(w)) && !STOPWORDS.has(w) && !COMMON.has(w))
@@ -120,7 +120,8 @@ function words(text: string): string[] {
   return [...new Set(own)];
 }
 
-function countWords(lists: string[][]): Map<string, number> {
+/** En cuántas listas aparece cada palabra. */
+export function countWords(lists: string[][]): Map<string, number> {
   const times = new Map<string, number>();
   for (const list of lists) for (const word of list) times.set(word, (times.get(word) ?? 0) + 1);
   return times;

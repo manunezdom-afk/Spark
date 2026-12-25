@@ -31,3 +31,8 @@ export function readTopicInput(raw: string): TopicInput {
   if (title.length > TITLE_MAX || (hasNotes && !isHeading(line))) return { title: "", summary: text };
   return { title, summary: hasNotes ? text : null };
 }
+
+/** Lo mismo, con el texto de un archivo. Lo pegado, si hay, va antes. */
+export function withNotes({ title, summary }: TopicInput, notes: string | undefined): TopicInput {
+  return { title, summary: [summary, notes].filter(Boolean).join("\n\n") || null };
+}

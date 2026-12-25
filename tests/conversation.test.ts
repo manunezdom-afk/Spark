@@ -20,6 +20,7 @@ const ctx: EngineContext = {
   },
   topics: [{
     id: "t", user_id: "u", title: "Fotosíntesis", summary: "Cómo la planta fabrica azúcar", source_note_ids: [], tags: [],
+    has_notes: true,
     category: null, is_archived: false, is_demo: false, kairos_subject_id: null, kairos_color: null, created_at: "", updated_at: "",
   }],
   mastery: [],

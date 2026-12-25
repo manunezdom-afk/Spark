@@ -10,7 +10,7 @@ import { RichText } from "@/components/ui/rich-text";
 import { ROLEPLAY_SCENARIOS } from "@/modules/spark/engines/scenarios";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
 import { CASE_ACTS, readCase, type CaseAct } from "@/modules/spark/progress";
-import type { SparkLearningSession, SparkSessionTurn, SparkTopic } from "@/modules/spark/types";
+import type { SparkLearningSession, SparkSessionTurn, TopicInfo } from "@/modules/spark/types";
 
 import { useSessionEngine } from "../useSessionEngine";
 import { AnswerBox } from "./shared/AnswerBox";
@@ -61,7 +61,7 @@ export function RealCaseExperience({
   initialTurns,
 }: {
   session: SparkLearningSession;
-  topics: SparkTopic[];
+  topics: TopicInfo[];
   initialTurns: SparkSessionTurn[];
 }) {
   const engine = useSessionEngine({ session, initialTurns });

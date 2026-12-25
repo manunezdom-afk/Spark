@@ -30,6 +30,7 @@ export function topic(id: string, patch: Partial<SparkTopic> = {}): SparkTopic {
     user_id: "user",
     title: `Tema ${id}`,
     summary: null,
+    has_notes: Boolean(patch.summary),
     source_note_ids: [],
     tags: [],
     category: null,

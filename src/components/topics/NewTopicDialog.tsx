@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
-import { readTopicInput } from "@/lib/spark/topic-input";
+import { cn } from "@/lib/utils/cn";
 import { errorMessage, postJson } from "@/lib/utils/request";
 
+import { NotesFileButton } from "@/components/notes/NotesFileButton";
+import { NotesFileCard } from "@/components/notes/NotesFileCard";
+import { useTopicInput } from "@/components/notes/useNotesFile";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,23 +23,23 @@ import {
 import { Segments } from "@/components/ui/segments";
 import { Textarea } from "@/components/ui/textarea";
 
+import { MAX_NOTES } from "@/modules/spark/material";
 import type { SparkTopic } from "@/modules/spark/types";
 
 import { KairosSubjects } from "./KairosSubjects";
 
 const SOURCES = [
-  { value: "text", label: "Escribir o pegar" },
+  { value: "text", label: "Escribir o subir" },
   { value: "kairos", label: "Desde Kairos" },
 ] as const;
 
-/** Un tema nuevo: un nombre, unos apuntes pegados o una materia de Kairos. */
+/** Un tema nuevo: un nombre, unos apuntes pegados, un archivo o una materia de Kairos. */
 export function NewTopicDialog() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState<(typeof SOURCES)[number]["value"]>("text");
-  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const { title, summary } = readTopicInput(text);
+  const { text, setText, title, summary, notes } = useTopicInput();
 
   const create = async () => {
     setBusy(true);
@@ -67,6 +70,7 @@ export function NewTopicDialog() {
           <KairosSubjects />
         ) : (
           <form
+            {...notes.dropZone}
             className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
@@ -76,14 +80,27 @@ export function NewTopicDialog() {
             <Textarea
               aria-label="Nombre del tema o tus apuntes"
               value={text}
-              rows={6}
-              maxLength={60_000}
+              rows={notes.file ? 2 : 6}
+              maxLength={MAX_NOTES}
               autoFocus
               disabled={busy}
-              placeholder="Escribe un tema, o pega tus apuntes completos"
+              placeholder={
+                notes.file ? "Nombre del tema (opcional)" : "Escribe un tema, o pega tus apuntes completos"
+              }
+              className={cn(notes.dropping && "border-spark ring-2 ring-spark/25")}
               onChange={(e) => setText(e.target.value)}
             />
-            <Button type="submit" variant="spark" size="lg" disabled={busy || !(title || summary)}>
+            {notes.file ? (
+              <NotesFileCard notes={notes} disabled={busy} />
+            ) : (
+              <NotesFileButton notes={notes} disabled={busy} className="self-start" />
+            )}
+            <Button
+              type="submit"
+              variant="spark"
+              size="lg"
+              disabled={busy || notes.reading || !(title || summary)}
+            >
               {busy ? (summary && !title ? "Nova está leyendo tus apuntes…" : "Guardando…") : "Crear tema"}
             </Button>
           </form>
