@@ -307,7 +307,8 @@ El usuario puede empezar su mensaje con [Actúo], [Pregunto], [Sostengo] o [Pido
 **Reglas:** no salgas del personaje ni hables de evaluación.
 `,
 
-  // Las pruebas usan /api/tests/*, no el flujo de sesión.
+  // De memoria no usa a Nova. Las pruebas usan /api/tests/*, no el flujo de sesión.
+  recall: '',
   test_alternativas: '',
   test_desarrollo: '',
 };

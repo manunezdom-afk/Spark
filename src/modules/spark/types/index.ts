@@ -7,6 +7,8 @@ export type LearningEngine =
   | 'bridge_builder'
   | 'socratic'
   | 'feynman'
+  /** De memoria: no usa a Nova. */
+  | 'recall'
   | 'test_alternativas'
   | 'test_desarrollo';
 
@@ -432,6 +434,8 @@ export interface ScorePayload {
   /** Lo que dejó esta sesión. Las anteriores a dic-2026 no lo traen. */
   errors?: DetectedError[];
   mastery?: MasteryChange[];
+  /** Solo en De memoria: las ideas de los apuntes y si salieron. */
+  ideas?: { text: string; remembered: boolean }[];
 }
 
 /** Cómo movió una sesión el dominio de un tema. */

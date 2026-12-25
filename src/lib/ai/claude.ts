@@ -4,6 +4,8 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 
+import { NOVA_DOWN_MESSAGE } from "@/lib/spark/limits";
+
 /** Conduce las sesiones y las evalúa. */
 export const COACH_MODEL = process.env.SPARK_COACH_MODEL ?? "claude-sonnet-4-6";
 
@@ -35,19 +37,19 @@ export function friendlyAIError(err: unknown): string {
   if (err instanceof Anthropic.APIConnectionError) {
     return "No pude conectar con Nova. Revisa tu conexión e intenta de nuevo.";
   }
+  // Clave vencida, modelo retirado o sin saldo: no se arregla reintentando.
   if (
     err instanceof Anthropic.AuthenticationError ||
-    err instanceof Anthropic.PermissionDeniedError
+    err instanceof Anthropic.PermissionDeniedError ||
+    err instanceof Anthropic.NotFoundError ||
+    (err instanceof Anthropic.APIError && /credit balance/i.test(err.message))
   ) {
-    return "Nova no está disponible: hay un problema con la configuración de la IA.";
+    return NOVA_DOWN_MESSAGE;
   }
   if (err instanceof Anthropic.RateLimitError) {
     return "Nova tiene mucha demanda ahora mismo. Espera unos segundos e intenta de nuevo.";
   }
   if (err instanceof Anthropic.APIError) {
-    if (/credit balance/i.test(err.message)) {
-      return "Nova no está disponible por ahora. Intenta más tarde.";
-    }
     if (err.status === 529 || (err.status ?? 0) >= 500 || /overloaded/i.test(err.message)) {
       return "Nova tiene mucha demanda ahora mismo. Espera unos segundos e intenta de nuevo.";
     }

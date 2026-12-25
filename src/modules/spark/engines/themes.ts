@@ -5,6 +5,7 @@
 // references them via `getEngineTheme()`.
 
 import {
+  Brain,
   Bug,
   Drama,
   HelpCircle,
@@ -153,6 +154,24 @@ const THEMES: Record<Exclude<LearningEngine, 'test_alternativas' | 'test_desarro
     pitch: 'Explícaselo a un niño de 10 años, sin tecnicismos.',
     streamingLabel: 'está escuchando tu explicación',
     borderColor: 'rgba(16, 185, 129, 0.55)',
+    motif: 'rings',
+  },
+  recall: {
+    Icon: Brain,
+    accent: '#2563EB',
+    ink: '#1D4ED8',
+    tint: 'rgba(37, 99, 235, 0.05)',
+    headerGradient:
+      'linear-gradient(120deg, rgba(37,99,235,0.18) 0%, rgba(99,102,241,0.10) 55%, rgba(255,255,255,0) 100%)',
+    stageGradient:
+      'linear-gradient(135deg, rgba(37,99,235,0.10) 0%, rgba(99,102,241,0.06) 45%, rgba(255,255,255,0.02) 100%)',
+    stageGlow:
+      'radial-gradient(circle at 50% 50%, rgba(37,99,235,0.30) 0%, rgba(99,102,241,0.16) 45%, transparent 70%)',
+    coachGradient: 'linear-gradient(90deg, #1D4ED8, #4338CA)',
+    vibe: 'Sin mirar',
+    pitch: 'Escribe lo que recuerdas y mira qué faltó.',
+    streamingLabel: 'está comparando con tus apuntes',
+    borderColor: 'rgba(37, 99, 235, 0.55)',
     motif: 'rings',
   },
 };

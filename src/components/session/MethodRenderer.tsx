@@ -26,7 +26,7 @@ const EXPERIENCES: Partial<Record<SparkLearningSession["engine"], ComponentType<
   feynman: FeynmanExperience,
 };
 
-/** Cada método tiene su propia pantalla. Las pruebas viven en /tests. */
+/** Cada método con Nova tiene su propia pantalla. Las pruebas viven en /tests. */
 export function MethodRenderer(props: ExperienceProps) {
   const Experience = EXPERIENCES[props.session.engine];
   return Experience ? <Experience {...props} /> : null;

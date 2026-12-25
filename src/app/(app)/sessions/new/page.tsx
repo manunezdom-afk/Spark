@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { getAiUsage } from "@/lib/spark/queries";
+import { getNovaAccess } from "@/lib/spark/nova-access";
 import { getTopicOptions, requestedTopics } from "@/lib/spark/topic-options";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -26,9 +26,9 @@ export default async function NewSessionPage({ searchParams }: PageProps) {
   if (!user) redirect("/login");
 
   const params = await searchParams;
-  const [options, usage] = await Promise.all([
+  const [options, nova] = await Promise.all([
     getTopicOptions(db, user.id),
-    getAiUsage(db, user),
+    getNovaAccess(db, user),
   ]);
   const engine = METHOD_ENGINES.find((e) => e === params.engine) ?? null;
   const { min, max } = ENGINE_TOPIC_LIMITS[engine ?? "bridge_builder"];
@@ -39,15 +39,16 @@ export default async function NewSessionPage({ searchParams }: PageProps) {
   return (
     <div className="mx-auto w-full max-w-3xl animate-fade-up px-4 py-6 md:p-12">
       <PageHeader title="Entrenar" description="Elige un tema y cómo quieres pensarlo." />
-      <UsageNotice usage={usage} className="mb-6" />
+      <UsageNotice nova={nova} className="mb-6" />
       <SessionSetup
         options={options}
         initialTopics={requested.length ? requested : suggested}
         initialEngine={engine}
+        withoutNova={nova.out}
       />
       {!options.length && (
         <div className="mt-8">
-          <TryExampleButton />
+          <TryExampleButton withoutNova={nova.out} />
         </div>
       )}
     </div>

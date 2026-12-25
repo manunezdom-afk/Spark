@@ -26,6 +26,14 @@ const config = [
           message:
             "Lucide icons deben usar strokeWidth={1.5} (regla del ecosistema en CLAUDE.md).",
         },
+        // Un efecto sin llaves devuelve lo que devuelva su única línea, y React
+        // lo toma por su limpieza. En Chrome, scrollIntoView devuelve una
+        // promesa: la pantalla se cae al salir.
+        {
+          selector:
+            "CallExpression[callee.name=/^use(Layout)?Effect$/] > ArrowFunctionExpression[body.type!='BlockStatement']",
+          message: "Escribe el efecto con llaves: solo puede devolver su función de limpieza.",
+        },
         // Design system: el patrón font-mono+uppercase+tracking en className
         // produce el look "SaaS corporativo" que se eliminó del producto.
         // Usa text-[11px] font-medium en su lugar (ver plan visual en .claude/plans/).

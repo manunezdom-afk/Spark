@@ -3,6 +3,7 @@
 // al contexto (server component, route handler, test).
 
 import type {
+  LearningEngine,
   SparkUserContext,
   SparkTopic,
   SparkMasteryState,
@@ -250,15 +251,22 @@ function isMissingColumnError(err: { message?: string; code?: string } | null): 
 }
 
 /**
- * Sin la migración 20261224000001, la base de datos no conoce Método Feynman.
- * La sesión se guarda entonces como Preguntas guiadas con esta marca, y al
- * leerla vuelve a ser Feynman: el resto de la app no nota la diferencia.
+ * La tabla solo acepta los métodos que ya conoce. Uno que todavía no está en
+ * ella se guarda como Preguntas guiadas con su marca, y al leerlo vuelve a ser
+ * el que era: el resto de la app no nota la diferencia. Feynman deja de
+ * necesitarla con la migración 20261224000001.
  */
-const FEYNMAN_MARK = 'metodo:feynman';
+const METHOD_MARKS: Partial<Record<LearningEngine, string>> = {
+  feynman: 'metodo:feynman',
+  recall: 'metodo:memoria',
+};
 
 function fromStored(session: SparkLearningSession): SparkLearningSession {
-  if (session.engine !== 'socratic' || session.persona !== FEYNMAN_MARK) return session;
-  return { ...session, engine: 'feynman', persona: null };
+  if (session.engine !== 'socratic' || !session.persona) return session;
+  const engine = (Object.keys(METHOD_MARKS) as LearningEngine[]).find(
+    (e) => METHOD_MARKS[e] === session.persona,
+  );
+  return engine ? { ...session, engine, persona: null } : session;
 }
 
 export async function createSession(
@@ -279,9 +287,10 @@ export async function createSession(
       .single();
     if (!error) return fromStored(data as SparkLearningSession);
     // 23514: el nombre del método no está entre los que acepta la tabla.
-    if (error.code === '23514' && row.engine === 'feynman') {
+    const mark = METHOD_MARKS[row.engine as LearningEngine];
+    if (error.code === '23514' && mark) {
       row.engine = 'socratic';
-      row.persona = FEYNMAN_MARK;
+      row.persona = mark;
       continue;
     }
     if (!isMissingColumnError(error)) throw new Error(error.message);
@@ -671,25 +680,40 @@ export async function editFlashcard(
   return changed.length > 0;
 }
 
+const cardKey = (card: { front: string }) => card.front.trim().toLowerCase();
+
 /**
  * Guarda tarjetas nuevas y devuelve cuántas quedaron: omite las repetidas y
  * las que la persona ya había quitado. Escritas a mano (`byHand`), una que
- * quitó antes sí puede volver.
+ * quitó antes sí puede volver. Con `missedIn`, son de lo que se le escapó en
+ * esa sesión: las que ya tenía vuelven a hoy, aunque les faltaran semanas.
  */
 export async function insertFlashcards(
   db: Client,
   userId: string,
   incoming: (CardText & { topic_id: string | null; session_id: string | null })[],
-  { byHand = false }: { byHand?: boolean } = {}
+  { byHand = false, missedIn }: { byHand?: boolean; missedIn?: string } = {}
 ): Promise<number> {
   if (!incoming.length) return 0;
-  const existing = await allRows<{ front: string }>((from, to) => {
-    const saved = db.from('spark_flashcards').select('front').eq('user_id', userId);
+  const existing = await allRows<{ id: string; front: string; is_archived: boolean }>((from, to) => {
+    const saved = db.from('spark_flashcards').select('id, front, is_archived').eq('user_id', userId);
     return (byHand ? saved.eq('is_archived', false) : saved).order('id').range(from, to);
   });
-  const seen = new Set(existing.map((c) => c.front.trim().toLowerCase()));
+  if (missedIn) {
+    const missed = new Set(incoming.map(cardKey));
+    const again = existing.filter((c) => !c.is_archived && missed.has(cardKey(c)));
+    if (again.length) {
+      const { error } = await db
+        .from('spark_flashcards')
+        .update({ next_review_at: new Date().toISOString(), session_id: missedIn })
+        .eq('user_id', userId)
+        .in('id', again.map((c) => c.id));
+      if (error) throw new Error(error.message);
+    }
+  }
+  const seen = new Set(existing.map(cardKey));
   const cards = incoming.filter((c) => {
-    const key = c.front.trim().toLowerCase();
+    const key = cardKey(c);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

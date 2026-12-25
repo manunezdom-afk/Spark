@@ -42,7 +42,9 @@ export async function getStudyRhythm(
     recent.map((s) => s.id),
   );
   const weekMinutes = recent.reduce(
-    (sum, s) => sum + activeMinutes(times.get(s.id) ?? [], isTest(s.engine) ? "test" : "session"),
+    (sum, s) =>
+      sum +
+      activeMinutes([s.started_at, ...(times.get(s.id) ?? [])], isTest(s.engine) ? "test" : "session"),
     0,
   );
 

@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { isNovaOut } from "@/lib/spark/limits";
 import type { TopicOption } from "@/lib/spark/study-plan";
 import { cn } from "@/lib/utils/cn";
 import { errorMessage, postJson } from "@/lib/utils/request";
 
+import { NovaOut } from "@/components/account/NovaOut";
 import { TEST_TYPES } from "@/components/tests/test-types";
 import { Button } from "@/components/ui/button";
 
@@ -36,13 +38,17 @@ export function TestSetup({
   const [type, setType] = useState<TestType>("alternativas");
   const [count, setCount] = useState(TEST_TYPES.alternativas.defaultCount);
   const [busy, setBusy] = useState(false);
+  /** Nova no puede escribirla: el aviso se queda con lo que sí se puede hacer. */
+  const [blocked, setBlocked] = useState<string | null>(null);
 
   const info = TEST_TYPES[type];
   const { max } = ENGINE_TOPIC_LIMITS.test_alternativas;
-  const names = selected.flatMap((id) => options.find((o) => o.topic.id === id)?.topic.title ?? []);
+  const topics = selected.flatMap((id) => options.find((o) => o.topic.id === id)?.topic ?? []);
+  const names = topics.map((topic) => topic.title);
 
   const generate = async () => {
     setBusy(true);
+    setBlocked(null);
     try {
       const { session_id } = await postJson<{ session_id: string }>("/api/tests/generate", {
         topic_ids: selected,
@@ -52,7 +58,9 @@ export function TestSetup({
       router.push(`/tests/${session_id}/take`);
     } catch (err) {
       setBusy(false);
-      toast.error(errorMessage(err));
+      const problem = errorMessage(err);
+      if (isNovaOut(problem)) setBlocked(problem);
+      else toast.error(problem);
     }
   };
 
@@ -125,6 +133,8 @@ export function TestSetup({
           onChange={(n) => n && setCount(n)}
         />
       </SetupSection>
+
+      {blocked && <NovaOut message={blocked} topics={topics} />}
 
       <SetupBar
         title={busy ? "Nova está escribiendo tus preguntas…" : names.join(" + ") || "Elige un tema"}

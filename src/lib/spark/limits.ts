@@ -29,6 +29,13 @@ export const limitMessage = ({ guest }: AiUsage): string =>
 export const isLimitMessage = (message: string | null): message is string =>
   message === LIMIT_MESSAGE || message === GUEST_LIMIT_MESSAGE;
 
+/** A Nova le falta saldo o está mal configurada: nadie puede usarla. */
+export const NOVA_DOWN_MESSAGE = "Nova no está disponible en este momento.";
+
+/** Insistir no sirve: hay que ofrecer lo que funciona sin ella. */
+export const isNovaOut = (message: string | null): message is string =>
+  message === NOVA_DOWN_MESSAGE || isLimitMessage(message);
+
 /** Se avisa una vez al acercarse y otra en la última, no en cada turno. */
 export function lowUsageWarning({ left }: AiUsage): string | null {
   if (left === LOW_AI_USES) return `Te quedan ${left} respuestas de Nova por hoy.`;

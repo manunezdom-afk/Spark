@@ -46,7 +46,8 @@ const SCRIPTS: Record<LearningEngine, readonly string[]> = {
     "Ronda 3: otra pregunta nueva.",
     "Ronda 4, cierre: cuenta lo que entendiste. Sin preguntas.",
   ],
-  // Las pruebas usan /api/tests/*, no el flujo de sesión.
+  // De memoria no usa a Nova. Las pruebas usan /api/tests/*, no el flujo de sesión.
+  recall: [],
   test_alternativas: [],
   test_desarrollo: [],
 };

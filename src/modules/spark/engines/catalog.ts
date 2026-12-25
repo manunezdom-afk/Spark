@@ -2,7 +2,7 @@
 
 import type { CreateSessionRequest, LearningEngine } from '../types';
 
-/** Los métodos de conversación, en el orden en que se ofrecen. Las pruebas van aparte. */
+/** Los métodos, en el orden en que se ofrecen. Las pruebas van aparte. */
 export const METHOD_ENGINES = [
   'socratic',
   'debugger',
@@ -10,6 +10,7 @@ export const METHOD_ENGINES = [
   'devils_advocate',
   'bridge_builder',
   'roleplay',
+  'recall',
 ] as const satisfies readonly LearningEngine[];
 
 export type MethodEngine = (typeof METHOD_ENGINES)[number];
@@ -22,6 +23,7 @@ export const METHOD_MINUTES: Record<MethodEngine, number> = {
   devils_advocate: 8,
   bridge_builder: 8,
   roleplay: 10,
+  recall: 5,
 };
 
 /** Cuántos temas admite cada método. Fuente única para servidor y pantallas. */
@@ -32,6 +34,7 @@ export const ENGINE_TOPIC_LIMITS: Record<LearningEngine, { min: number; max: num
   bridge_builder:     { min: 2, max: 6 },
   socratic:           { min: 1, max: 2 },
   feynman:            { min: 1, max: 2 },
+  recall:             { min: 1, max: 1 },
   test_alternativas:  { min: 1, max: 5 },
   test_desarrollo:    { min: 1, max: 5 },
 };
@@ -43,6 +46,7 @@ export const ENGINE_LABELS: Record<LearningEngine, string> = {
   bridge_builder:     'Conectar temas',
   socratic:           'Preguntas guiadas',
   feynman:            'Método Feynman',
+  recall:             'De memoria',
   test_alternativas:  'Prueba de alternativas',
   test_desarrollo:    'Prueba de desarrollo',
 };
@@ -54,9 +58,13 @@ export const ENGINE_DESCRIPTIONS: Record<LearningEngine, string> = {
   bridge_builder:     'Descubre qué une a dos temas que creías separados.',
   socratic:           'Responde por qués cada vez más hondos hasta que la idea sea tuya.',
   feynman:            'Explícale el tema a un niño de 10 años, sin tecnicismos.',
+  recall:             'Escribe lo que recuerdas sin mirar y compáralo con tus apuntes.',
   test_alternativas:  'Preguntas de opción múltiple con corrección al instante.',
   test_desarrollo:    'Preguntas abiertas que Nova corrige según las ideas clave.',
 };
+
+/** De memoria se compara con los apuntes: no gasta respuestas ni necesita a Nova. */
+export const usesNova = (engine: LearningEngine): boolean => engine !== 'recall';
 
 /** Por qué no se puede empezar esta sesión, dicho para la persona; null si está bien. */
 export function sessionProblem({ engine, topic_ids, persona }: CreateSessionRequest): string | null {

@@ -5,6 +5,7 @@ import { ArrowUpRight, ChevronLeft } from "lucide-react";
 import { isDue } from "@/lib/spark/cards";
 import { kairosSubjectUrl } from "@/lib/spark/ecosystem";
 import { getTopicMaterials } from "@/lib/spark/kairos-bridge";
+import { getNovaAccess } from "@/lib/spark/nova-access";
 import {
   getCardInfos,
   getErrorPatterns,
@@ -14,9 +15,13 @@ import {
 } from "@/lib/spark/queries";
 import {
   cardsStep,
-  chooseMethods,
+  deckStep,
+  endsWithoutNova,
+  methodsFor,
   rankTopics,
+  recallStep,
   resumeStep,
+  stepKey,
   trainStep,
   type StudyStep,
 } from "@/lib/spark/study-plan";
@@ -55,13 +60,14 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
   if (!topic || topic.user_id !== user.id || topic.is_archived) notFound();
 
   const now = new Date();
-  const [timeZone, mastery, errors, allSessions, cards, materials] = await Promise.all([
+  const [timeZone, mastery, errors, allSessions, cards, materials, nova] = await Promise.all([
     getUserTimeZone(),
     getMasteryStates(db, user.id, [id]),
     getErrorPatterns(db, user.id, [id], 50),
     getSessions(db, user.id),
     getCardInfos(db, user.id, id),
     getTopicMaterials(db, user.id, topic.source_note_ids),
+    getNovaAccess(db, user),
   ]);
   const sessions = allSessions.filter((s) => s.topic_ids.includes(id));
   const completed = sessions.filter((s) => s.status === "completed");
@@ -74,28 +80,33 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
   const cardsDue = cards.filter((c) => isDue(c, today)).length;
 
   // La página ya es del tema: cada paso se titula con su método.
-  const methods = chooseMethods(level).map((choice) => ({
+  const methods = methodsFor({ topic, level, due }, nova.out).map((choice) => ({
     ...trainStep(topic, choice),
     title: ENGINE_LABELS[choice.engine],
   }));
-  const open = sessions.find((s) => s.status === "active");
+  const open = sessions.find(
+    (s) => s.status === "active" && (!nova.out || endsWithoutNova(s.engine)),
+  );
   const [next, ...others]: StudyStep[] = [
     ...(open ? [{ ...resumeStep(open, [topic]), title: ENGINE_LABELS[open.engine] }] : []),
     ...methods,
   ];
+  const suggested = [next, ...others].some((step) => step.engine === "recall");
+  const test: StudyStep = {
+    kind: "link",
+    title: "Hazte una prueba",
+    reason: "Preguntas nuevas con nota y corrección.",
+    cta: "Crear",
+    href: `/tests/new?topic=${id}`,
+    minutes: null,
+    engine: "test_alternativas",
+  };
   const also: StudyStep[] = [
-    ...(cardsDue ? [cardsStep(cardsDue, { topicId: id })] : []),
+    cardsDue ? cardsStep(cardsDue, { topicId: id }) : nova.out && deckStep(topic),
     ...others,
-    {
-      kind: "link",
-      title: "Hazte una prueba",
-      reason: "Preguntas nuevas con nota y corrección.",
-      cta: "Crear",
-      href: `/tests/new?topic=${id}`,
-      minutes: null,
-      engine: "test_alternativas",
-    },
-  ];
+    !suggested && recallStep(topic),
+    !nova.out && test,
+  ].filter((step) => step !== false);
 
   const facts = [
     topicStage(level),
@@ -166,12 +177,12 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
             href={`/sessions/new?topic=${id}`}
             className="shrink-0 text-[14px] font-semibold text-spark-deep hover:underline"
           >
-            Ver las seis formas
+            Ver todos los métodos
           </Link>
         </div>
         <div className="grid gap-3 md:grid-cols-2">
           {also.map((step) => (
-            <StepRow key={step.title} step={step} />
+            <StepRow key={stepKey(step)} step={step} />
           ))}
         </div>
       </section>

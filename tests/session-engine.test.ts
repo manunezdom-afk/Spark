@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { NOVA_DOWN_MESSAGE } from "@/lib/spark/limits";
 import { postSSE, type SSEHandlers } from "@/lib/streaming/client";
 
 import { useSessionEngine } from "@/components/session/useSessionEngine";
@@ -62,6 +63,17 @@ describe("la conversación de una sesión", () => {
     });
     expect(saved).toBe(true);
     expect(result.current.turns).toEqual([question, answer, next]);
+  });
+
+  it("si Nova no está, lo deja a la vista aunque la respuesta no se haya guardado", async () => {
+    const { result } = open("sin-nova", [question]);
+    serverSends(["error", { message: NOVA_DOWN_MESSAGE }]);
+    let saved = true;
+    await act(async () => {
+      saved = await result.current.send("Un proceso");
+    });
+    expect(saved).toBe(false);
+    expect(result.current.errorMessage).toBe(NOVA_DOWN_MESSAGE);
   });
 
   it("si la sesión avanzó en otro lado, no da por enviado lo que se escribió", async () => {

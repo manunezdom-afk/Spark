@@ -173,6 +173,19 @@ function noteLines(snapshot: KairosSnapshot, noteId: string): string[] {
   ].filter(Boolean);
 }
 
+/** Lo que dicen estos apuntes, sin sus títulos ni fechas. Vacío si no hay nada. */
+export async function getKairosText(
+  db: SupabaseClient,
+  userId: string,
+  sourceNoteIds: string[],
+): Promise<string> {
+  const snapshot = sourceNoteIds.length ? await getKairosSnapshot(db, userId) : null;
+  if (!snapshot) return '';
+  return orderedNotes(snapshot, sourceNoteIds)
+    .flatMap((note) => noteLines(snapshot, note.id))
+    .join('\n');
+}
+
 /** Los apuntes de clase listos para Nova. Null si no hay nada escrito. */
 export async function buildKairosContext(
   db: SupabaseClient,

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
 import { hexToRgba } from "@/lib/utils/color";
 import { useDraft } from "@/lib/utils/use-draft";
+import { useGrowingField } from "@/lib/utils/use-growing-field";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -50,23 +51,9 @@ function Box({
 }: AnswerBoxProps) {
   const theme = getEngineTheme(engine);
   const id = useId();
-  const ref = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useDraft(draftKey);
+  const ref = useGrowingField(text);
   const ready = text.trim().length > 0 && !busy && !missing;
-
-  // Con teclado físico se puede escribir de inmediato. En el teléfono no: el
-  // teclado taparía la pregunta que se acaba de recibir.
-  useEffect(() => {
-    if (window.matchMedia?.("(pointer: fine)").matches) ref.current?.focus({ preventScroll: true });
-  }, []);
-
-  // El campo crece con el texto.
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight + 2}px`;
-  }, [text]);
 
   const submit = async () => {
     if (ready && (await onSubmit(text.trim()))) setText("");

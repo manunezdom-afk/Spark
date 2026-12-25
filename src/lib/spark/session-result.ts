@@ -12,7 +12,9 @@ import { activeMinutes, computeStreak } from "@/lib/spark/stats";
 import {
   cardsStep,
   chooseMethods,
+  deckStep,
   isTest,
+  recallStep,
   topicLevel,
   trainStep,
   type StudyStep,
@@ -55,8 +57,12 @@ export interface SessionResult {
 export async function getSessionResult(
   db: Client,
   session: SparkLearningSession,
-  timeZone?: string,
-  now: Date = new Date(),
+  { timeZone, withoutNova = false, now = new Date() }: {
+    timeZone?: string;
+    /** Nova no puede contestar: no se propone nada que la necesite. */
+    withoutNova?: boolean;
+    now?: Date;
+  } = {},
 ): Promise<SessionResult> {
   const userId = session.user_id;
   const [turns, topics, cards, mastery, openErrors, recent] = await Promise.all([
@@ -72,7 +78,7 @@ export async function getSessionResult(
   const isToday =
     session.ended_at !== null &&
     dayKey(new Date(session.ended_at), timeZone) === dayKey(now, timeZone);
-  const freshCards = cards.filter((c) => !c.is_archived && new Date(c.next_review_at) <= now).length;
+  const pending = cards.filter((c) => new Date(c.next_review_at) <= now);
 
   // Se sigue por el tema más flojo de la sesión.
   const levels = topics
@@ -87,9 +93,15 @@ export async function getSessionResult(
   const weakest = levels[0];
 
   const next: StudyStep[] = [];
-  if (freshCards > 0) next.push(cardsStep(freshCards, { fresh: true }));
-  if (weakest) {
+  if (pending.length) {
+    const fresh = pending.every((c) => !c.last_reviewed_at);
+    next.push(cardsStep(pending.length, { why: fresh ? "fresh" : "missed" }));
+  }
+  if (weakest && !withoutNova) {
     next.push(...chooseMethods(weakest.level).map((choice) => trainStep(weakest.topic, choice)));
+  } else if (weakest) {
+    if (session.engine !== "recall") next.push(recallStep(weakest.topic));
+    if (!next.length) next.push(deckStep(weakest.topic));
   }
 
   return {
@@ -97,7 +109,7 @@ export async function getSessionResult(
     topics,
     payload,
     minutes: activeMinutes(
-      turns.map((t) => t.created_at),
+      [session.started_at, ...turns.map((t) => t.created_at)],
       isTest(session.engine) ? "test" : "session",
     ),
     streak: isToday ? computeStreak(recent, now, timeZone) : 0,

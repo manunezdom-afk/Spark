@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { isLimitMessage } from "@/lib/spark/limits";
+import { isNovaOut } from "@/lib/spark/limits";
+import { noteNovaReply } from "@/lib/spark/nova-status";
 import { postSSE } from "@/lib/streaming/client";
 
 import { isHintRequest } from "@/modules/spark/conversation";
@@ -106,9 +107,9 @@ export function useSessionEngine({
         setStatus("error");
       } else {
         // No llegó a guardarse: la pregunta sigue abierta y el usuario
-        // conserva su texto para volver a enviarlo. El límite del día se
-        // queda en pantalla: insistir no sirve y hay que decir qué hacer.
-        if (isLimitMessage(problem)) setErrorMessage(problem);
+        // conserva su texto para volver a enviarlo. Si insistir no sirve, el
+        // aviso se queda en pantalla con lo que sí se puede hacer.
+        if (isNovaOut(problem)) setErrorMessage(problem);
         else toast.error(problem);
         setStatus("idle");
       }
@@ -135,6 +136,7 @@ export function useSessionEngine({
     if (busyRef.current) return;
     busyRef.current = true;
     setStatus("completing");
+    setErrorMessage(null);
     try {
       const res = await fetch(`/api/sessions/${session.id}/complete`, { method: "POST" });
       // 409: ya estaba cerrada (dos pestañas, doble toque). El resumen existe.
@@ -146,11 +148,13 @@ export function useSessionEngine({
     } catch (err) {
       busyRef.current = false;
       setStatus("idle");
-      toast.error(
+      const problem =
         err instanceof Error && err.name !== "TypeError"
           ? err.message
-          : "Sin conexión. Tu sesión está guardada: intenta terminarla de nuevo.",
-      );
+          : "Sin conexión. Tu sesión está guardada: intenta terminarla de nuevo.";
+      noteNovaReply(problem);
+      if (isNovaOut(problem)) setErrorMessage(problem);
+      else toast.error(problem);
     }
   }, [router, session.id]);
 

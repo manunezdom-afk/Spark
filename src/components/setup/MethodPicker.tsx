@@ -11,6 +11,7 @@ import {
   ENGINE_LABELS,
   METHOD_ENGINES,
   METHOD_MINUTES,
+  usesNova,
   type MethodEngine,
 } from "@/modules/spark/engines/catalog";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
@@ -24,9 +25,13 @@ export function MethodPicker({
   recommended: MethodEngine | null;
   onChange: (engine: MethodEngine) => void;
 }) {
+  const others = METHOD_ENGINES.filter((engine) => engine !== recommended);
+  const engines = recommended ? [recommended, ...others] : others;
+  // Son siete en dos columnas: uno va a lo ancho para no dejar un hueco.
+  const wide = recommended ?? engines[engines.length - 1];
   return (
     <div role="radiogroup" aria-label="Método" className="grid gap-2.5 sm:grid-cols-2">
-      {METHOD_ENGINES.map((engine) => {
+      {engines.map((engine) => {
         const { Icon, accent, ink } = getEngineTheme(engine);
         const active = engine === value;
         return (
@@ -38,6 +43,7 @@ export function MethodPicker({
             onClick={() => onChange(engine)}
             className={cn(
               "flex items-start gap-3.5 rounded-3xl border-2 p-4 text-left transition-colors",
+              engine === wide && "sm:col-span-2",
               active
                 ? "border-[color:var(--accent-line)] bg-[color:var(--accent-wash)]"
                 : "border-black/[0.06] bg-white hover:border-black/[0.16]",
@@ -82,6 +88,7 @@ export function MethodPicker({
               </span>
               <span className="mt-1 block text-[13px] font-medium" style={{ color: ink }}>
                 {METHOD_MINUTES[engine]} min
+                {!usesNova(engine) && " · no gasta respuestas de Nova"}
               </span>
             </span>
           </button>

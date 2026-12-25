@@ -6,11 +6,9 @@ import { BrandOrb } from "@/components/brand/BrandOrb";
 import { SetupNotice } from "@/components/landing/SetupNotice";
 import { SpotTheError } from "@/components/landing/SpotTheError";
 import { StartNowButton } from "@/components/landing/StartNowButton";
-import { MethodQuickCard } from "@/components/methods/MethodQuickCard";
+import { MethodGrid } from "@/components/methods/MethodGrid";
 import { HowItWorks } from "@/components/onboarding/HowItWorks";
 import { Button } from "@/components/ui/button";
-
-import { METHOD_ENGINES } from "@/modules/spark/engines/catalog";
 
 export default function LandingPage() {
   const supabase = Boolean(
@@ -54,17 +52,13 @@ export default function LandingPage() {
 
         <section>
           <h2 className="max-w-2xl text-[34px] font-semibold leading-[1.08] tracking-tight text-ink md:text-[48px]">
-            Seis maneras de poner a prueba lo que sabes
+            Siete maneras de poner a prueba lo que sabes
           </h2>
           <p className="mt-4 max-w-xl text-[17px] leading-relaxed text-ink-secondary">
-            Nova, la IA de Spark, cambia de papel en cada una: te pregunta, te discute, te engaña o
-            se hace pasar por un niño de 10 años.
+            Nova, la IA de Spark, te pregunta, te discute, te engaña o se hace pasar por un niño de
+            10 años. Y en una no está: solo tú y lo que recuerdas.
           </p>
-          <div className="mt-9 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
-            {METHOD_ENGINES.map((engine, i) => (
-              <MethodQuickCard key={engine} engine={engine} index={i} preview />
-            ))}
-          </div>
+          <MethodGrid preview className="mt-9 md:gap-4" />
         </section>
 
         <section>

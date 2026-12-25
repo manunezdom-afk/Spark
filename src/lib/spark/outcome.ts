@@ -151,7 +151,7 @@ export async function saveLearningOutcome(
     saveResult(),
     ...updates,
     saveErrors(),
-    insertFlashcards(db, userId, cardRows),
+    insertFlashcards(db, userId, cardRows, { missedIn: session.id }),
   ]);
   for (const part of results) {
     if (part.status === "rejected") {

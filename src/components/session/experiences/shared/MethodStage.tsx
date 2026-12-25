@@ -3,9 +3,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowRight, RefreshCw } from "lucide-react";
 
-import { isLimitMessage } from "@/lib/spark/limits";
+import { isNovaOut } from "@/lib/spark/limits";
 
-import { LimitReached } from "@/components/account/LimitReached";
+import { NovaOut } from "@/components/account/NovaOut";
 import { Button } from "@/components/ui/button";
 
 import { getEngineTheme } from "@/modules/spark/engines/themes";
@@ -71,8 +71,13 @@ export function MethodStage({
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pb-24 pt-6 md:px-8 md:pt-8">
         <div ref={activeRef} className="flex scroll-mt-32 flex-col gap-5">
           {children}
-          {isLimitMessage(engine.errorMessage) ? (
-            <LimitReached message={engine.errorMessage} />
+          {isNovaOut(engine.errorMessage) ? (
+            <NovaOut
+              message={engine.errorMessage}
+              topics={topics}
+              saved
+              onRetry={status === "error" ? engine.retry : undefined}
+            />
           ) : (
             status === "error" && (
               <RetryCard message={engine.errorMessage} onRetry={engine.retry} />

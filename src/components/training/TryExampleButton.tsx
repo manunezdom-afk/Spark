@@ -10,7 +10,7 @@ import { errorMessage, postJson } from "@/lib/utils/request";
 import { createSession } from "./useStartSession";
 
 /** Para quien llega sin nada que estudiar: crea los ejemplos y entra en uno. */
-export function TryExampleButton() {
+export function TryExampleButton({ withoutNova = false }: { withoutNova?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
@@ -18,7 +18,10 @@ export function TryExampleButton() {
     setBusy(true);
     try {
       const { topicIds } = await postJson<{ topicIds: string[] }>("/api/topics/demo", {});
-      const session = await createSession({ engine: "socratic", topicIds: topicIds.slice(0, 1) });
+      const session = await createSession({
+        engine: withoutNova ? "recall" : "socratic",
+        topicIds: topicIds.slice(0, 1),
+      });
       router.push(`/sessions/${session.id}`);
     } catch (err) {
       setBusy(false);

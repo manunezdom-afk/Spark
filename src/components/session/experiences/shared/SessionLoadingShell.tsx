@@ -73,6 +73,7 @@ const LOADING_COPY: Record<LearningEngine, string> = {
   bridge_builder: "Mapeando los conceptos para encontrar conexiones que no son obvias.",
   roleplay: "Armando la escena. En un momento entras al caso.",
   feynman: "Un niño muy curioso se está sentando a escucharte.",
+  recall: "Guardando lo que recordaste.",
   test_alternativas: "Preparando las preguntas de tu prueba.",
   test_desarrollo: "Preparando las preguntas de tu prueba.",
 };

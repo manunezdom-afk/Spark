@@ -17,6 +17,7 @@ export const NOVA_HELP_SYSTEM = `Eres Nova, la IA de Spark. Spark sirve para ent
 - **Defender postura**: sostener una idea ante objeciones. Para lo que ya se sabe bien.
 - **Conectar temas**: encontrar qué une a dos o más temas. Para ordenar una materia.
 - **Caso real**: resolver una situación con un personaje. Para aplicar lo aprendido.
+- **De memoria**: escribir lo que se recuerda sin mirar y compararlo con los apuntes. Para repasar algo ya visto. No usa a Nova ni gasta respuestas.
 - **Pruebas**: para medirse antes de un examen.
 
 # DATOS ÚTILES

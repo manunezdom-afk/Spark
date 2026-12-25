@@ -1,5 +1,7 @@
 // Client-side helper that consumes a Spark SSE response and dispatches events.
 
+import { noteNovaReply } from "@/lib/spark/nova-status";
+
 export type SSEHandlers = {
   /** Todos los turnos guardados: la pantalla iba atrasada. */
   turns?: (data: unknown) => void;
@@ -88,6 +90,8 @@ function dispatchEvent(raw: string, handlers: SSEHandlers) {
   } catch {
     /* keep raw */
   }
+  if (event === "done") noteNovaReply(null);
+  if (event === "error") noteNovaReply((parsed as { message?: string })?.message ?? "");
   const handler = handlers[event as keyof SSEHandlers];
   // @ts-expect-error dynamic dispatch
   handler?.(parsed);

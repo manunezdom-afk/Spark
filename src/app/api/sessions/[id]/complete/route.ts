@@ -11,9 +11,11 @@ import {
   spendAiUse,
 } from "@/lib/spark/queries";
 import { saveLearningOutcome } from "@/lib/spark/outcome";
+import { isTest } from "@/lib/spark/study-plan";
 import { emptyUserContext } from "@/lib/spark/user-context";
 import { extractJsonPayload } from "@/lib/streaming/sse";
 import { isHintRequest } from "@/modules/spark/conversation";
+import { usesNova } from "@/modules/spark/engines/catalog";
 import { buildEvaluatorPrompt, parseEvaluation } from "@/modules/spark/prompts/evaluator";
 import type { EngineContext, SessionEvaluation } from "@/modules/spark/types";
 
@@ -33,6 +35,10 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
   }
   if (session.status !== "active") {
     return NextResponse.json({ error: "La sesión ya finalizó" }, { status: 409 });
+  }
+  // Las pruebas y De memoria tienen sus propias rutas.
+  if (isTest(session.engine) || !usesNova(session.engine)) {
+    return NextResponse.json({ error: "Esta sesión no se responde aquí." }, { status: 400 });
   }
 
   // Terminar no mira el cupo: quien ya respondió siempre puede ver su nota.

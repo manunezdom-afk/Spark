@@ -5,9 +5,9 @@ import { SessionList } from "@/components/sessions/SessionList";
 
 import type { SparkLearningSession, SparkTopic } from "@/modules/spark/types";
 
-const VISIBLE = 4;
+const VISIBLE = 2;
 
-/** Sesiones que quedaron a medias y no están en el plan de hoy. */
+/** Sesiones que quedaron a medias y no están en el plan de hoy: las últimas y el enlace al resto. */
 export function OpenSessions({
   sessions,
   topics,

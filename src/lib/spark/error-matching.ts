@@ -3,7 +3,7 @@
 
 import { plainText } from "@/lib/utils/text";
 
-const STOPWORDS = new Set(
+export const STOPWORDS = new Set(
   "a al algo como con cuando cual de del desde donde el ella ellos en entre es esa ese eso esta este esto ha hay la las le lo los mas no o para pero por porque que se sin sobre son su sus un una uno y ya".split(" "),
 );
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronDown, ClipboardList, Loader2 } from "lucide-react";
 
-import { chooseMethods, type TopicOption } from "@/lib/spark/study-plan";
+import { hasNotes, methodsFor, type TopicOption } from "@/lib/spark/study-plan";
 
 import { TopicMaterialPicker } from "@/components/topics/TopicMaterialPicker";
 import { useStartSession } from "@/components/training/useStartSession";
@@ -14,6 +14,7 @@ import {
   ENGINE_LABELS,
   ENGINE_TOPIC_LIMITS,
   METHOD_MINUTES,
+  usesNova,
   type MethodEngine,
 } from "@/modules/spark/engines/catalog";
 import { ROLEPLAY_SCENARIOS } from "@/modules/spark/engines/scenarios";
@@ -44,11 +45,14 @@ export function SessionSetup({
   options: initialOptions,
   initialTopics,
   initialEngine,
+  withoutNova,
 }: {
   options: TopicOption[];
   initialTopics: string[];
   /** El que venía elegido; sin él, se sigue la recomendación del tema. */
   initialEngine: MethodEngine | null;
+  /** Nova no puede contestar ahora. */
+  withoutNova: boolean;
 }) {
   const { start, busy } = useStartSession();
   const [options, setOptions] = useState(initialOptions);
@@ -60,12 +64,24 @@ export function SessionSetup({
   const [intensity, setIntensity] = useState<SessionIntensity>();
 
   const topics = selected.flatMap((id) => options.find((o) => o.topic.id === id) ?? []);
-  const recommended = topics[0] ? chooseMethods(topics[0].level)[0].engine : null;
-  const engine = chosen ?? (topics.length > 1 ? "bridge_builder" : (recommended ?? "socratic"));
+  const recommended: MethodEngine | null =
+    topics.length > 1 && !withoutNova
+      ? "bridge_builder"
+      : topics[0]
+        ? methodsFor(topics[0], withoutNova)[0].engine
+        : null;
+  const engine = chosen ?? recommended ?? "socratic";
   const { min, max } = ENGINE_TOPIC_LIMITS[engine];
   // Los que sobran para este método no se pierden: vuelven si cambia.
   const used = topics.slice(0, max);
   const single = used.length === 1 ? used[0].topic : null;
+
+  // Ajustar es decirle a Nova cómo preguntar.
+  const adjustable = usesNova(engine);
+  const detail =
+    engine === "recall" && single && !hasNotes(single)
+      ? `${ENGINE_LABELS.recall} · al final pegas tus apuntes`
+      : `${ENGINE_LABELS[engine]} · ${METHOD_MINUTES[engine]} min`;
 
   const missing = min - used.length;
   const problem =
@@ -138,32 +154,34 @@ export function SessionSetup({
         </SetupSection>
       )}
 
-      <details className="group rounded-3xl border border-black/[0.06] bg-white/80">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-3xl px-5 py-4 text-[15px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
-          <span>
-            Ajustar la sesión <span className="font-normal text-ink-secondary">(opcional)</span>
-          </span>
-          <ChevronDown
-            className="h-5 w-5 text-ink-tertiary transition-transform group-open:rotate-180"
-            strokeWidth={1.5}
-            aria-hidden
-          />
-        </summary>
-        <div className="flex flex-col gap-5 px-5 pb-5">
-          <div>
-            <p className="mb-2 text-[14px] font-medium text-ink-secondary">¿Para qué lo estudias?</p>
-            <ChoiceChips label="Para qué" options={OBJECTIVES} value={objective} optional onChange={setObjective} />
+      {adjustable && (
+        <details className="group rounded-3xl border border-black/[0.06] bg-white/80">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-3xl px-5 py-4 text-[15px] font-semibold text-ink [&::-webkit-details-marker]:hidden">
+            <span>
+              Ajustar la sesión <span className="font-normal text-ink-secondary">(opcional)</span>
+            </span>
+            <ChevronDown
+              className="h-5 w-5 text-ink-tertiary transition-transform group-open:rotate-180"
+              strokeWidth={1.5}
+              aria-hidden
+            />
+          </summary>
+          <div className="flex flex-col gap-5 px-5 pb-5">
+            <div>
+              <p className="mb-2 text-[14px] font-medium text-ink-secondary">¿Para qué lo estudias?</p>
+              <ChoiceChips label="Para qué" options={OBJECTIVES} value={objective} optional onChange={setObjective} />
+            </div>
+            <div>
+              <p className="mb-2 text-[14px] font-medium text-ink-secondary">¿Qué tan exigente quieres a Nova?</p>
+              <ChoiceChips label="Exigencia" options={INTENSITIES} value={intensity} optional onChange={setIntensity} />
+            </div>
           </div>
-          <div>
-            <p className="mb-2 text-[14px] font-medium text-ink-secondary">¿Qué tan exigente quieres a Nova?</p>
-            <ChoiceChips label="Exigencia" options={INTENSITIES} value={intensity} optional onChange={setIntensity} />
-          </div>
-        </div>
-      </details>
+        </details>
+      )}
 
       <SetupBar
         title={problem ?? used.map((o) => o.topic.title).join(" + ")}
-        detail={`${ENGINE_LABELS[engine]} · ${METHOD_MINUTES[engine]} min`}
+        detail={detail}
       >
         <Button
           variant="spark"
@@ -178,8 +196,7 @@ export function SessionSetup({
                 persona: scene.persona.trim(),
                 scenario: scene.scenario.trim() || undefined,
               }),
-              objective,
-              intensity,
+              ...(adjustable && { objective, intensity }),
             })
           }
         >

@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 
+import { getNovaAccess } from "@/lib/spark/nova-access";
 import { getSession } from "@/lib/spark/queries";
 import { getSessionResult } from "@/lib/spark/session-result";
 import { isTest } from "@/lib/spark/study-plan";
@@ -27,7 +28,8 @@ export default async function SessionSummaryPage({ params }: RouteParams) {
   if (session.status !== "completed" || session.score === null) redirect(`/sessions/${id}`);
   if (isTest(session.engine)) redirect(`/tests/${id}/results`);
 
-  const result = await getSessionResult(db, session, await getUserTimeZone());
+  const [timeZone, nova] = await Promise.all([getUserTimeZone(), getNovaAccess(db, user)]);
+  const result = await getSessionResult(db, session, { timeZone, withoutNova: nova.out });
   // Repetir necesita los mismos temas: si se borró alguno, no se ofrece.
   const canRepeat = result.topics.length === session.topic_ids.length;
 

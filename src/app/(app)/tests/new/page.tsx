@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { getAiUsage } from "@/lib/spark/queries";
+import { getNovaAccess } from "@/lib/spark/nova-access";
 import { getTopicOptions, requestedTopics } from "@/lib/spark/topic-options";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -24,9 +24,9 @@ export default async function NewTestPage({ searchParams }: PageProps) {
   } = await db.auth.getUser();
   if (!user) redirect("/login");
 
-  const [options, usage] = await Promise.all([
+  const [options, nova] = await Promise.all([
     getTopicOptions(db, user.id),
-    getAiUsage(db, user),
+    getNovaAccess(db, user),
   ]);
   const requested = requestedTopics(
     (await searchParams).topic,
@@ -40,7 +40,7 @@ export default async function NewTestPage({ searchParams }: PageProps) {
         title="Nueva prueba"
         description="Nova escribe las preguntas y te corrige. Es la forma más honesta de saber cuánto sabes."
       />
-      <UsageNotice usage={usage} className="mb-6" />
+      <UsageNotice nova={nova} className="mb-6" />
       <TestSetup
         options={options}
         initialTopics={requested.length ? requested : options.slice(0, 1).map((o) => o.topic.id)}

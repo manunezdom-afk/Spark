@@ -5,10 +5,11 @@ import { hexToRgba } from "@/lib/utils/color";
 
 import { NovaMark } from "@/components/nova/NovaMark";
 
+import { usesNova } from "@/modules/spark/engines/catalog";
 import { getEngineTheme } from "@/modules/spark/engines/themes";
 import type { LearningEngine } from "@/modules/spark/types";
 
-/** Donde habla Nova: borde izquierdo con el color del método. */
+/** Lo que hay que mirar ahora, casi siempre dicho por Nova: borde con el color del método. */
 export function ChallengeCard({
   engine,
   label,
@@ -18,7 +19,7 @@ export function ChallengeCard({
   children,
 }: {
   engine: LearningEngine;
-  /** Qué está haciendo Nova: «Nova pregunta», «Nova objeta»… */
+  /** Qué pasa aquí: «Nova pregunta», «Nova objeta»… */
   label: string;
   /** Dato a la derecha de la cabecera (capa, nota). */
   aside?: ReactNode;
@@ -54,7 +55,11 @@ export function ChallengeCard({
             color: theme.ink,
           }}
         >
-          <NovaMark size={12} className={busy ? "animate-pulse" : undefined} />
+          {usesNova(engine) ? (
+            <NovaMark size={12} className={busy ? "animate-pulse" : undefined} />
+          ) : (
+            <theme.Icon className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden />
+          )}
           {label}
         </span>
         {aside}

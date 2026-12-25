@@ -1,3 +1,5 @@
+import { noteNovaReply } from "@/lib/spark/nova-status";
+
 /**
  * Llama a una ruta propia con JSON. Cualquier fallo sale como un mensaje que
  * se puede mostrar tal cual.
@@ -20,7 +22,11 @@ export async function sendJson<T>(
     throw new Error("Sin conexión. Revisa tu internet e intenta de nuevo.");
   }
   const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!res.ok || !data) throw new Error(data?.error ?? "Algo falló. Intenta de nuevo.");
+  if (!res.ok || !data) {
+    const message = data?.error ?? "Algo falló. Intenta de nuevo.";
+    noteNovaReply(message);
+    throw new Error(message);
+  }
   return data;
 }
 

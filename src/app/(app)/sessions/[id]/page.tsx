@@ -2,8 +2,10 @@ import { notFound, redirect } from "next/navigation";
 
 import { getSession, getSessionTurns, getTopicsByIds } from "@/lib/spark/queries";
 import { isTest, sessionHref } from "@/lib/spark/study-plan";
+import { getTopicIdeas } from "@/lib/spark/topic-ideas";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
+import { RecallExperience } from "@/components/session/experiences/RecallExperience";
 import { MethodRenderer } from "@/components/session/MethodRenderer";
 
 export const dynamic = "force-dynamic";
@@ -30,5 +32,18 @@ export default async function SessionPage({ params }: RouteParams) {
     getTopicsByIds(db, session.topic_ids),
   ]);
 
+  // De memoria no conversa con Nova: compara con los apuntes del tema.
+  if (session.engine === "recall") {
+    const [topic] = topics;
+    if (!topic) notFound();
+    return (
+      <RecallExperience
+        session={session}
+        topic={topic}
+        ideas={await getTopicIdeas(db, session, topic)}
+        written={turns.findLast((t) => t.role === "user")?.content ?? null}
+      />
+    );
+  }
   return <MethodRenderer session={session} topics={topics} initialTurns={turns} />;
 }

@@ -2,8 +2,8 @@ import { redirect } from "next/navigation";
 import { CalendarDays } from "lucide-react";
 
 import { firstName } from "@/lib/auth/first-name";
+import { getNovaAccess } from "@/lib/spark/nova-access";
 import {
-  getAiUsage,
   getAllMastery,
   getDueFlashcardsCount,
   getErrorPatterns,
@@ -12,7 +12,7 @@ import {
   getTopics,
   getUserContext,
 } from "@/lib/spark/queries";
-import { buildStudyPlan } from "@/lib/spark/study-plan";
+import { buildStudyPlan, stepKey } from "@/lib/spark/study-plan";
 import { upcomingDates } from "@/lib/spark/user-context";
 import { getStudyRhythm } from "@/lib/spark/weekly-stats";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
@@ -24,14 +24,12 @@ import { DatesButton } from "@/components/account/DatesButton";
 import { UsageNotice } from "@/components/account/UsageNotice";
 import { OpenSessions } from "@/components/dashboard/OpenSessions";
 import { WeekStrip } from "@/components/dashboard/WeekStrip";
-import { MethodQuickCard } from "@/components/methods/MethodQuickCard";
+import { MethodGrid } from "@/components/methods/MethodGrid";
 import { DeleteSessionButton } from "@/components/sessions/DeleteSessionButton";
 import { QuickStart } from "@/components/training/QuickStart";
 import { StepHero } from "@/components/training/StepHero";
 import { StepRow } from "@/components/training/StepRow";
 import { TryExampleButton } from "@/components/training/TryExampleButton";
-
-import { METHOD_ENGINES } from "@/modules/spark/engines/catalog";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Hoy" };
@@ -45,7 +43,7 @@ export default async function TodayPage() {
 
   const timeZone = await getUserTimeZone();
   const now = new Date();
-  const [topics, mastery, errors, activeSessions, cardsDue, deadline, profile, rhythm, usage] =
+  const [topics, mastery, errors, activeSessions, cardsDue, deadline, profile, rhythm, nova] =
     await Promise.all([
       getTopics(db, user.id),
       getAllMastery(db, user.id),
@@ -55,7 +53,7 @@ export default async function TodayPage() {
       getNextDeadline(db, user.id, timeZone),
       getUserContext(db, user.id),
       getStudyRhythm(db, user.id, timeZone, now),
-      getAiUsage(db, user),
+      getNovaAccess(db, user),
     ]);
 
   const [next, ...later] = buildStudyPlan(
@@ -67,6 +65,7 @@ export default async function TodayPage() {
       activeSessions,
       cardsDue,
       deadline,
+      withoutNova: nova.out,
     },
     now,
     timeZone,
@@ -105,7 +104,7 @@ export default async function TodayPage() {
         </DatesButton>
       </header>
 
-      <UsageNotice usage={usage} />
+      <UsageNotice nova={nova} />
 
       {next ? (
         <>
@@ -126,12 +125,12 @@ export default async function TodayPage() {
               )
             }
           />
-          <QuickStart title="¿Quieres entrenar otra cosa?" />
+          <QuickStart title="¿Quieres entrenar otra cosa?" withoutNova={nova.out} />
         </>
       ) : (
         <div className="flex flex-col gap-4">
-          <QuickStart title="¿Qué quieres entrenar hoy?" showIdeas />
-          <TryExampleButton />
+          <QuickStart title="¿Qué quieres entrenar hoy?" showIdeas withoutNova={nova.out} />
+          <TryExampleButton withoutNova={nova.out} />
         </div>
       )}
 
@@ -140,7 +139,7 @@ export default async function TodayPage() {
           <h2 className="mb-3 text-[17px] font-semibold tracking-tight text-ink">Después</h2>
           <div className="grid gap-3 md:grid-cols-2">
             {later.map((step) => (
-              <StepRow key={`${step.engine}-${step.title}`} step={step} />
+              <StepRow key={stepKey(step)} step={step} />
             ))}
           </div>
         </section>
@@ -153,13 +152,9 @@ export default async function TodayPage() {
           Elige cómo entrenar
         </h2>
         <p className="mb-4 mt-1 text-[14px] text-ink-secondary">
-          Seis maneras de obligarte a pensar, no a releer.
+          Siete maneras de obligarte a pensar, no a releer.
         </p>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-          {METHOD_ENGINES.map((engine, i) => (
-            <MethodQuickCard key={engine} engine={engine} index={i} />
-          ))}
-        </div>
+        <MethodGrid />
       </section>
 
       <WeekStrip rhythm={rhythm} />

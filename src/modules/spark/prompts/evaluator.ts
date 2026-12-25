@@ -106,7 +106,8 @@ Anotar el porqué es opcional: si no lo hizo, no resta ni se menciona. Las oraci
 2. Ejemplos: ¿usó comparaciones cotidianas que ayudan a entender?
 3. Exactitud: ¿lo que explicó es correcto y toca lo esencial?`,
 
-  // Las pruebas se corrigen en /api/tests/submit.
+  // De memoria no usa a Nova. Las pruebas se corrigen en /api/tests/submit.
+  recall: '',
   test_alternativas: '',
   test_desarrollo: '',
 };

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { buildStudyPlan, chooseMethods, sessionHref, type StudySnapshot } from "@/lib/spark/study-plan";
+import {
+  buildStudyPlan,
+  chooseMethods,
+  methodsFor,
+  sessionHref,
+  type StudySnapshot,
+} from "@/lib/spark/study-plan";
 
 import { errorPattern, mastery, session, topic } from "./helpers";
 
@@ -51,7 +57,56 @@ describe("chooseMethods", () => {
   });
 });
 
+describe("methodsFor", () => {
+  const level = { score: 60, sessions: 2, openErrors: 0 };
+  const withNotes = topic("a", { summary: "La fotosíntesis ocurre en los cloroplastos." });
+  const first = (option: Partial<Parameters<typeof methodsFor>[0]>, withoutNova = false) =>
+    methodsFor({ topic: withNotes, level, due: true, ...option }, withoutNova)[0].engine;
+
+  it("cuando toca repaso y hay apuntes, propone recordarlo sin mirar", () => {
+    expect(first({})).toBe("recall");
+    expect(first({ topic: topic("a", { source_note_ids: ["n1"] }) })).toBe("recall");
+    expect(first({ due: false })).toBe("feynman");
+    expect(first({ topic: topic("a") })).toBe("feynman");
+  });
+
+  it("antes van los errores, y no se repite dos veces seguidas", () => {
+    expect(first({ level: { ...level, openErrors: 1 } })).toBe("debugger");
+    expect(first({ level: { ...level, lastEngine: "recall" } })).toBe("feynman");
+  });
+
+  it("sin Nova es lo único que se propone", () => {
+    expect(methodsFor({ topic: topic("a"), level, due: false }, true).map((m) => m.engine)).toEqual(["recall"]);
+  });
+});
+
 describe("buildStudyPlan", () => {
+  it("sin Nova propone solo lo que funciona sin ella", () => {
+    const notes = topic("con", { summary: "Unos apuntes." });
+    const steps = plan({
+      topics: [topic("sin"), notes],
+      activeSessions: [
+        session("nova", { status: "active", topic_ids: ["sin"], started_at: RECENT }),
+        session("prueba", {
+          status: "active",
+          engine: "test_alternativas",
+          topic_ids: ["sin"],
+          started_at: RECENT,
+        }),
+      ],
+      cardsDue: 2,
+      deadline: { days: 1, name: null },
+      withoutNova: true,
+    });
+    expect(steps.map((s) => [s.engine, s.title])).toEqual([
+      ["test_alternativas", "Tema sin"],
+      [null, "Repasa 2 tarjetas"],
+      ["recall", "Tema con"],
+    ]);
+    // Sin apuntes en ningún tema, igual queda algo que hacer.
+    expect(plan({ topics: [topic("sin")], withoutNova: true })[0].engine).toBe("recall");
+  });
+
   it("sin temas no propone nada", () => {
     expect(plan({ cardsDue: 3 })).toEqual([]);
   });

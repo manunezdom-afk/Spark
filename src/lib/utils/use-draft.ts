@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 
 /** Texto a medio escribir que sobrevive a una recarga accidental. */
-export function useDraft(key: string): [string, (value: string) => void] {
+export function useDraft(key: string, initial = ""): [string, (value: string) => void] {
   const storageKey = `spark:borrador:${key}`;
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(initial);
 
   useEffect(() => {
     try {

@@ -1,14 +1,18 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronLeft, CircleAlert, Clock, Flame } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, CircleAlert, Clock, Flame } from "lucide-react";
 
+import type { Idea } from "@/lib/spark/recall";
 import type { SessionResult } from "@/lib/spark/session-result";
+import { stepKey } from "@/lib/spark/study-plan";
+import { cn } from "@/lib/utils/cn";
 import { gradeTone, type GradeTone } from "@/lib/utils/grade";
 
 import { ChallengeCard } from "@/components/session/experiences/shared/ChallengeCard";
 import { StepRow } from "@/components/training/StepRow";
 import { RichText } from "@/components/ui/rich-text";
 
+import { usesNova } from "@/modules/spark/engines/catalog";
 import { ERROR_TYPE_LABELS } from "@/modules/spark/engines/error-types";
 import type { DetectedError, SparkLearningSession } from "@/modules/spark/types";
 
@@ -39,6 +43,7 @@ export function ResultLayout({
 }) {
   const { topics, payload, minutes, streak, mastery, errors, next } = result;
   const breakdown = payload?.type === "score" ? payload.breakdown : [];
+  const ideas = payload?.type === "score" ? (payload.ideas ?? []) : [];
   // En una prueba, los fallos se ven completos en la revisión.
   const showErrors = payload?.type === "score" && errors.length > 0;
 
@@ -75,7 +80,10 @@ export function ResultLayout({
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_1fr] lg:items-start">
         <div className="flex min-w-0 flex-col gap-6">
-          <ChallengeCard engine={session.engine} label="Comentario de Nova">
+          <ChallengeCard
+            engine={session.engine}
+            label={usesNova(session.engine) ? "Comentario de Nova" : "Cómo te fue"}
+          >
             <RichText
               text={session.feedback || payload?.feedback || "Esta sesión no guardó comentario."}
               className="text-[16px] text-ink"
@@ -100,6 +108,8 @@ export function ResultLayout({
             )}
           </ChallengeCard>
           {showErrors && <ErrorList errors={errors} />}
+          <IdeaList title="Lo que faltó" ideas={ideas.filter((i) => !i.remembered)} />
+          <IdeaList title="Lo que recordaste" ideas={ideas.filter((i) => i.remembered)} done />
         </div>
 
         <aside className="flex min-w-0 flex-col gap-6">
@@ -107,7 +117,7 @@ export function ResultLayout({
             <h2 className="mb-3 text-[17px] font-semibold tracking-tight text-ink">Qué sigue</h2>
             <div className="flex flex-col gap-3">
               {next.map((step, i) => (
-                <StepRow key={`${step.engine}-${step.title}`} step={step} emphasis={i === 0} narrow />
+                <StepRow key={stepKey(step)} step={step} emphasis={i === 0} narrow />
               ))}
               {repeat}
             </div>
@@ -126,6 +136,35 @@ const BAR_COLOR: Record<GradeTone, string> = {
   mid: "#F59E0B",
   low: "#F43F5E",
 };
+
+/** Las ideas de los apuntes, en De memoria. */
+function IdeaList({ title, ideas, done = false }: { title: string; ideas: Idea[]; done?: boolean }) {
+  if (!ideas.length) return null;
+  return (
+    <section className="rounded-3xl border border-black/[0.06] bg-white/80 p-5 shadow-soft md:p-7">
+      <h2 className="flex items-baseline justify-between gap-3 text-[17px] font-semibold tracking-tight text-ink">
+        {title}
+        <span className="text-[14px] font-medium text-ink-secondary">{ideas.length}</span>
+      </h2>
+      <ul className="mt-4 flex flex-col gap-3">
+        {ideas.map(({ text }) => (
+          <li key={text} className="flex items-start gap-3 text-[15px] leading-relaxed text-ink">
+            <span
+              aria-hidden
+              className={cn(
+                "mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full",
+                done ? "bg-emerald-600 text-white" : "border-2 border-black/[0.14]",
+              )}
+            >
+              {done && <Check className="h-3.5 w-3.5" strokeWidth={1.5} />}
+            </span>
+            <span className="min-w-0 break-words">{text}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function ErrorList({ errors }: { errors: DetectedError[] }) {
   return (

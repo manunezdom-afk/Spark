@@ -1,6 +1,7 @@
 // Decide qué conviene entrenar ahora y con qué método. Lógica pura: la usan
 // Hoy, la pantalla de resultado y la ficha de cada tema.
 
+import { deckHref } from "@/lib/spark/cards";
 import { examTopics } from "@/lib/spark/exams";
 import type { Deadline } from "@/lib/spark/user-context";
 import { dayEnd } from "@/lib/time/days";
@@ -10,6 +11,7 @@ import {
   ENGINE_LABELS,
   ENGINE_TOPIC_LIMITS,
   METHOD_MINUTES,
+  usesNova,
   type MethodEngine,
 } from "@/modules/spark/engines/catalog";
 import type {
@@ -86,6 +88,30 @@ function choicesByLevel(score: number): [MethodChoice, MethodChoice] {
   ];
 }
 
+/**
+ * Lo que más le conviene a un tema ahora, lo mejor primero. Cuando le toca
+ * repaso y hay apuntes con qué comparar, nada fija tanto como recordarlo sin
+ * mirar. Sin Nova, es lo que queda.
+ */
+export function methodsFor(
+  { topic, level, due }: Pick<TopicOption, "topic" | "level" | "due">,
+  withoutNova = false,
+): MethodChoice[] {
+  if (withoutNova) {
+    return [{ engine: "recall", reason: due ? RECALL_DUE : RECALL_REASON }];
+  }
+  const methods: MethodChoice[] = chooseMethods(level);
+  const recall = due && !level.openErrors && level.lastEngine !== "recall" && hasNotes(topic);
+  return recall ? [{ engine: "recall", reason: RECALL_DUE }, ...methods] : methods;
+}
+
+const RECALL_REASON = "Escribe lo que recuerdas sin mirar y compáralo con tus apuntes.";
+const RECALL_DUE = "Le toca repaso: escribe lo que recuerdas sin mirar tus apuntes.";
+
+/** Pegados en Spark o traídos de Kairos. */
+export const hasNotes = (topic: SparkTopic): boolean =>
+  Boolean(topic.summary?.trim()) || (topic.source_note_ids ?? []).length > 0;
+
 // ── Qué hacer hoy ────────────────────────────────────────────
 
 export interface StudySnapshot {
@@ -99,6 +125,8 @@ export interface StudySnapshot {
   cardsDue: number;
   /** La próxima prueba o entrega. */
   deadline: Deadline | null;
+  /** Nova no puede contestar: solo se propone lo que no la necesita. */
+  withoutNova?: boolean;
 }
 
 interface StepBase {
@@ -116,6 +144,10 @@ export type StudyStep =
   | (StepBase & { kind: "link"; href: string; /** Sesión que se retoma. */ sessionId?: string })
   | (StepBase & { kind: "train"; engine: MethodEngine; topicIds: string[] });
 
+/** Para listas: dos temas pueden llamarse igual, su destino no. */
+export const stepKey = (step: StudyStep): string =>
+  step.kind === "link" ? step.href : `${step.engine}-${step.topicIds.join("-")}`;
+
 const MAX_STEPS = 3;
 const HOUR = 3_600_000;
 /** Pasado este tiempo, una sesión a medias ya no es «lo que estabas haciendo». */
@@ -129,26 +161,38 @@ export function buildStudyPlan(
   now: Date = new Date(),
   timeZone?: string,
 ): StudyStep[] {
-  const { activeSessions, cardsDue, completed, deadline } = snapshot;
+  const { activeSessions, cardsDue, completed, deadline, withoutNova = false } = snapshot;
   const topics = snapshot.topics.filter((t) => !t.is_archived);
   if (!topics.length) return [];
 
   const steps: StudyStep[] = [];
   const age = (iso: string | null) => (iso ? now.getTime() - Date.parse(iso) : Infinity);
   const justTested = completed.some((s) => isTest(s.engine) && age(s.ended_at) < TEST_REST);
-  if (deadline && deadline.days <= 7 && !justTested) steps.push(examStep(deadline, topics));
+  if (deadline && deadline.days <= 7 && !justTested && !withoutNova) {
+    steps.push(examStep(deadline, topics));
+  }
 
-  const open = activeSessions.find((s) => age(s.started_at) < RESUME_WINDOW);
+  const open = activeSessions.find(
+    (s) => age(s.started_at) < RESUME_WINDOW && (!withoutNova || endsWithoutNova(s.engine)),
+  );
   if (open) steps.push(resumeStep(open, topics));
   if (cardsDue > 0) steps.push(cardsStep(cardsDue));
 
   // Un tema con sesión abierta ya está en el plan.
   const busy = new Set(open?.topic_ids ?? []);
-  for (const { topic, level } of rankTopics({ ...snapshot, topics }, now, timeZone)) {
-    if (!busy.has(topic.id)) steps.push(trainStep(topic, chooseMethods(level)[0]));
+  const ranked = rankTopics({ ...snapshot, topics }, now, timeZone);
+  const comparable = withoutNova ? ranked.filter((o) => hasNotes(o.topic)) : ranked;
+  for (const option of comparable.length ? comparable : ranked) {
+    if (!busy.has(option.topic.id)) {
+      steps.push(trainStep(option.topic, methodsFor(option, withoutNova)[0]));
+    }
   }
   return steps.slice(0, MAX_STEPS);
 }
+
+/** Lo que se puede terminar aunque Nova no esté: una prueba de alternativas ya escrita se corrige sola. */
+export const endsWithoutNova = (engine: LearningEngine) =>
+  !usesNova(engine) || engine === "test_alternativas";
 
 function examStep({ days, name }: Deadline, topics: SparkTopic[]): StudyStep {
   const covered = examTopics(name, topics).slice(0, ENGINE_TOPIC_LIMITS.test_alternativas.max);
@@ -177,18 +221,23 @@ export function resumeStep(session: SparkLearningSession, topics: SparkTopic[]):
   };
 }
 
-/** Repasar tarjetas: recién creadas (`fresh`) o solo las de un tema. */
+const CARDS_REASON = {
+  due: "Toca hoy: es justo antes de que se te empiece a olvidar.",
+  fresh: "Un primer repaso ahora mismo es lo que más te ayuda a recordar.",
+  missed: "Son de lo que se te escapó en esta sesión.",
+};
+
+/** Repasar tarjetas: las de hoy (`due`), recién creadas (`fresh`) o que vuelven porque se fallaron (`missed`). */
 export function cardsStep(
   count: number,
-  { fresh = false, topicId }: { fresh?: boolean; topicId?: string } = {},
+  { why = "due", topicId }: { why?: keyof typeof CARDS_REASON; topicId?: string } = {},
 ): StudyStep {
   const cards = count === 1 ? "1 tarjeta" : `${count} tarjetas`;
+  const fresh = count === 1 ? "tu tarjeta nueva" : `tus ${cards} nuevas`;
   return {
     kind: "link",
-    title: fresh ? `Repasa ${count === 1 ? "tu tarjeta nueva" : `tus ${cards} nuevas`}` : `Repasa ${cards}`,
-    reason: fresh
-      ? "Un primer repaso ahora mismo es lo que más te ayuda a recordar."
-      : "Toca hoy: es justo antes de que se te empiece a olvidar.",
+    title: `Repasa ${why === "fresh" ? fresh : cards}`,
+    reason: CARDS_REASON[why],
     cta: "Repasar",
     href: topicId ? `/flashcards/review?topic=${topicId}` : "/flashcards/review",
     minutes: Math.max(1, Math.round(count / 3)),
@@ -205,6 +254,27 @@ export function trainStep(topic: SparkTopic, choice: MethodChoice): StudyStep & 
     minutes: METHOD_MINUTES[choice.engine],
     engine: choice.engine,
     topicIds: [topic.id],
+  };
+}
+
+/** De memoria con este tema. El título es el método: donde se ofrece, el tema ya se sabe. */
+export function recallStep(topic: SparkTopic): StudyStep & { kind: "train" } {
+  return {
+    ...trainStep(topic, { engine: "recall", reason: RECALL_REASON }),
+    title: ENGINE_LABELS.recall,
+  };
+}
+
+/** Las tarjetas de un tema: practicar las que hay o agregar más. */
+export function deckStep(topic?: SparkTopic): StudyStep {
+  return {
+    kind: "link",
+    title: "Repasa con tarjetas",
+    reason: "Practica las que tienes o agrega las tuyas.",
+    cta: "Repasar",
+    href: topic ? deckHref(topic.id) : "/flashcards",
+    minutes: null,
+    engine: null,
   };
 }
 

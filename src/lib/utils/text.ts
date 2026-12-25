@@ -18,3 +18,9 @@ export function closeMarks(text: string): string {
   const italic = isOpen("*", line.replaceAll("**", "")) ? "*" : "";
   return clean + italic + (isOpen("**", line) ? "**" : "");
 }
+
+/** «La mitosis» → «de la mitosis»; «El delito» → «del delito». */
+export function ofTopic(title: string): string {
+  if (/^El\s/.test(title)) return `del ${title.slice(3)}`;
+  return `de ${/^(?:La|Los|Las)\s/.test(title) ? title[0].toLowerCase() + title.slice(1) : title}`;
+}

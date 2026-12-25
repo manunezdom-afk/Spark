@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { RotateCcw, Target } from "lucide-react";
 
+import { getNovaAccess } from "@/lib/spark/nova-access";
 import { getSession } from "@/lib/spark/queries";
 import { getSessionResult } from "@/lib/spark/session-result";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
@@ -29,7 +30,8 @@ export default async function TestResultsPage({ params }: RouteParams) {
   if (!session || session.user_id !== user.id) notFound();
   if (session.status !== "completed") redirect(`/tests/${sessionId}/take`);
 
-  const result = await getSessionResult(db, session, await getUserTimeZone());
+  const [timeZone, nova] = await Promise.all([getUserTimeZone(), getNovaAccess(db, user)]);
+  const result = await getSessionResult(db, session, { timeZone, withoutNova: nova.out });
   const test = result.turns.find((t) => t.payload?.type === "test_questions")
     ?.payload as TestQuestionsPayload | undefined;
   const answers = result.payload?.type === "test_result" ? result.payload.question_results : [];

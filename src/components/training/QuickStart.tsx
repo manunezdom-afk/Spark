@@ -24,10 +24,13 @@ const IDEAS = ["La fotosíntesis", "Oferta y demanda", "La Revolución francesa"
 export function QuickStart({
   title,
   showIdeas = false,
+  withoutNova = false,
   className,
 }: {
   title: string;
   showIdeas?: boolean;
+  /** Nova no puede contestar: se entra a De memoria. */
+  withoutNova?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -59,7 +62,7 @@ export function QuickStart({
         created.current = { text, topicId: topic.id };
       }
       const session = await createSession({
-        engine: "socratic",
+        engine: withoutNova ? "recall" : "socratic",
         topicIds: [created.current.topicId],
       });
       router.push(`/sessions/${session.id}`);
@@ -114,7 +117,10 @@ export function QuickStart({
         </div>
         {summary ? (
           <p className="mt-3 text-[13px] text-ink-secondary">
-            Nova te preguntará a partir de estos apuntes. Quedan guardados como un tema.
+            {withoutNova
+              ? "Escribirás lo que recuerdas y lo compararás con estos apuntes."
+              : "Nova te preguntará a partir de estos apuntes."}{" "}
+            Quedan guardados como un tema.
           </p>
         ) : (
           showIdeas && (

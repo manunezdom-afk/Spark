@@ -15,12 +15,14 @@ import {
   spendAiUse,
 } from "@/lib/spark/queries";
 import { limitMessage, lowUsageWarning } from "@/lib/spark/limits";
+import { isTest } from "@/lib/spark/study-plan";
 import { emptyUserContext } from "@/lib/spark/user-context";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 import { sseStream, extractJsonPayload, stripJsonBlock, type SSEEvent } from "@/lib/streaming/sse";
 import { buildMasterSystemPrompt } from "@/modules/spark/prompts/master-system";
 import { buildPayloadRepairRequest } from "@/modules/spark/prompts/payload-formats";
 import { buildConversation, MAX_ANSWER_CHARS, planMessage } from "@/modules/spark/conversation";
+import { usesNova } from "@/modules/spark/engines/catalog";
 import {
   currentStep,
   expectsPayload,
@@ -66,6 +68,10 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   }
   if (session.status !== "active") {
     return NextResponse.json({ error: "La sesión ya finalizó" }, { status: 409 });
+  }
+  // Las pruebas y De memoria tienen sus propias rutas.
+  if (isTest(session.engine) || !usesNova(session.engine)) {
+    return NextResponse.json({ error: "Esta sesión no se responde aquí." }, { status: 400 });
   }
 
   const priorTurns = await getSessionTurns(db, sessionId);

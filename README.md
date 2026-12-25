@@ -1,6 +1,6 @@
 # Spark — Entrenador cognitivo
 
-Spark es el motor de aprendizaje activo de FOCUS OS. No memorizas: entrenas. Seis métodos te obligan a pensar y construir memoria duradera: Preguntas guiadas, Cazar errores, Defender postura, Conectar temas, Caso real y Método Feynman. Al terminar hay nota, errores para corregir y tarjetas que vuelven justo antes de que las olvides.
+Spark es el motor de aprendizaje activo de FOCUS OS. No memorizas: entrenas. Siete métodos te obligan a pensar y construir memoria duradera: Preguntas guiadas, Método Feynman, Cazar errores, Defender postura, Conectar temas, Caso real y De memoria. Los seis primeros los conduce Nova; De memoria compara lo que escribes con tus apuntes y no usa IA, así que funciona siempre. Al terminar hay nota, errores para corregir y tarjetas que vuelven justo antes de que las olvides.
 
 > Es una de las tres apps del ecosistema. Vive junto a Focus (calendario+IA) y Kairos (notas académicas).
 
@@ -20,7 +20,7 @@ npm install
 npm run dev                              # http://localhost:3000
 ```
 
-Las tablas se crean con las migraciones de `supabase/migrations`, en orden de nombre (Supabase SQL Editor o CLI). Una migración nueva se aplica **antes** de publicar el código que la necesita. Método Feynman es la excepción: sin la suya (`20261224000001`) funciona igual, y sus sesiones se guardan con una marca (ver `createSession`).
+Las tablas se crean con las migraciones de `supabase/migrations`, en orden de nombre (Supabase SQL Editor o CLI). Una migración nueva se aplica **antes** de publicar el código que la necesita. Método Feynman y De memoria son la excepción: si la tabla no los conoce funcionan igual, y sus sesiones se guardan con una marca (ver `createSession`).
 
 ## Estructura
 
@@ -41,7 +41,7 @@ src/
       errors/          # errores que se repiten
       cuenta/          # perfil, fechas, límite del día, instalar
     api/
-      sessions/        # crear, listar, /:id/message (SSE), /:id/complete
+      sessions/        # crear, listar, /:id/message (SSE), /:id/complete, /:id/recall
       tests/           # generate, submit
       topics/          # crear, editar, borrar, ejemplo
       flashcards/      # crear, /:id corregir o borrar, /:id/review
