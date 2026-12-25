@@ -1,3 +1,5 @@
+import { integer, list, object, oneOf, string, stringOrNull } from '@/lib/ai/schema';
+
 import type {
   DetectedCard,
   DetectedError,
@@ -26,7 +28,7 @@ export function buildEvaluatorPrompt(
 
 Acabas de leer una sesión de "${ENGINE_LABELS[engine]}" sobre: ${topicTitles}.
 
-Tu tarea es evaluar al estudiante y dejar preparado su repaso. NO conversas ni añades texto fuera del bloque JSON.
+Tu tarea es evaluar al estudiante y dejar preparado su repaso. No conversas.
 
 # QUÉ EVALUAR
 
@@ -41,28 +43,14 @@ ${EVAL_CRITERIA[engine]}
 
 - **score**: entero de 0 a 100.
 - **breakdown**: de 3 a 4 criterios con su valor entero de 0 a 100.
-- **feedback**: 2 a 4 oraciones en segunda persona («tú»), directas y concretas: qué quedó firme, qué hueco sigue abierto y qué hacer con él.
-- **errors**: de 0 a 3 huecos con evidencia en lo que escribió. \`description\` en tercera persona y en menos de 110 caracteres («Confunde la causa con el efecto en…»). \`example\` cita o resume lo que dijo. Si no hubo errores, lista vacía.
+- **feedback**: 2 a 4 oraciones directas y concretas, hablándole de «tú» y empezando por el verbo («Explicaste bien…», no «Tú explicaste…»): qué quedó firme, qué hueco sigue abierto y qué hacer con él.
+- **errors**: de 0 a 3 huecos que le quitarían puntos en una prueba de este tema, con evidencia en lo que escribió. No cuentan los matices, las simplificaciones correctas ni los detalles que nadie le preguntó. \`description\` en tercera persona y en menos de 110 caracteres («Confunde la causa con el efecto en…»). \`example\` cita o resume lo que dijo, hablándole de «tú» («Dijiste que…»). Si no hubo errores, lista vacía.
   Tipos: conceptual (entendió mal una idea), causal (falla el porqué), factual (dato equivocado), application (no supo usarlo), omission (dejó fuera algo esencial).
-- **cards**: exactamente 3 tarjetas sobre lo que más le costó. La pregunta se entiende sola, sin haber visto la sesión; la respuesta cabe en 1 a 3 oraciones.
+- **cards**: exactamente 3 tarjetas sobre lo que más le costó. La pregunta se entiende sola, sin haber visto la sesión (nada de «en este problema» ni «en el caso 2»); la respuesta cabe en 1 a 3 oraciones.
 ${ctx.topics.length > 1 ? '- En cada error y tarjeta, **topic** es el título exacto del tema al que pertenece.' : '- **topic** va siempre en null.'}
 ${openErrors.length ? `- **overcome**: números de estos errores anteriores que el estudiante demostró haber superado en esta sesión. Solo con evidencia clara.\n${openErrors.map((e, i) => `  ${i + 1}. ${e.description}`).join('\n')}` : '- **overcome** va siempre como lista vacía.'}
 
-Todo en español neutral con «tú», sin voseo ni emojis.
-
-Responde EXCLUSIVAMENTE con este bloque:
-
-\`\`\`json
-{
-  "type": "score",
-  "score": 68,
-  "breakdown": [{ "criterion": "Nombre del criterio", "value": 70 }],
-  "feedback": "Dos a cuatro oraciones.",
-  "errors": [{ "type": "conceptual", "description": "Qué confunde", "example": "Lo que dijo", "topic": null }],
-  "cards": [{ "front": "Pregunta", "back": "Respuesta", "hint": null, "topic": null }],
-  "overcome": []
-}
-\`\`\``;
+Todo en español neutral con «tú», sin voseo ni emojis.`;
 
   const transcript = turns
     .filter((t) => t.payload?.type !== 'score')
@@ -104,7 +92,7 @@ Las líneas «Caso N» las escribe la app, no quien estudia. Lo suyo es la difer
 Pudo responder dictando: no evalúes la ortografía, las muletillas ni el orden de las frases.`,
 
   debugger: `1. Detección: ¿cuántos de los errores plantados encontró? (compáralos con «Datos del turno»)
-2. Precisión: ¿evitó marcar como error lo que estaba bien?
+2. Precisión: ¿evitó marcar como error lo que estaba bien? Cada oración de su revisión la marcó como error, aunque diga que dudaba: si no es una de las plantadas y es correcta, es una falsa alarma
 3. Diagnóstico, solo si anotó algún porqué: ¿era correcto?
 Anotar el porqué es opcional: si no lo hizo, no resta ni se menciona. Las oraciones de su revisión las copia la app, no quien estudia.`,
 
@@ -130,9 +118,22 @@ Anotar el porqué es opcional: si no lo hizo, no resta ni se menciona. Las oraci
   test_desarrollo: '',
 };
 
-// ── Lectura de la respuesta ──────────────────────────────────
+// ── La respuesta ─────────────────────────────────────────────
 
 const ERROR_TYPES: ErrorType[] = ['conceptual', 'causal', 'factual', 'application', 'omission'];
+
+/** Los huecos y los criterios van antes que la nota: que salga de ellos. */
+export const EVALUATION_SCHEMA = object({
+  errors: list(
+    object({ type: oneOf(ERROR_TYPES), description: string, example: string, topic: stringOrNull }),
+  ),
+  breakdown: list(object({ criterion: string, value: integer })),
+  score: integer,
+  feedback: string,
+  cards: list(object({ front: string, back: string, hint: stringOrNull, topic: stringOrNull })),
+  overcome: list(integer),
+});
+
 const MAX_ERRORS = 3;
 const MAX_CARDS = 5;
 

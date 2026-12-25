@@ -118,7 +118,7 @@ export function currentStep(engine: LearningEngine, turns: SparkSessionTurn[]): 
 export function stepNote(engine: LearningEngine, step: Step): string {
   const script = SCRIPTS[engine];
   const brief = step.hint ? HINT_SCRIPT : script[step.number - 1];
-  return brief ? `<turno>${step.number} de ${script.length}. ${brief}</turno>` : "";
+  return brief ? `Te toca el paso ${step.number} de ${script.length}. ${brief}` : "";
 }
 
 /**

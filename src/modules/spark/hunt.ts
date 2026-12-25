@@ -8,10 +8,15 @@ import type { DebuggerError, DebuggerPayload } from "./types";
 /** Los errores que promete el método. */
 export const HUNT_ERRORS = 3;
 
+/** Con lo que empieza una oración, y nunca el apellido que sigue a una inicial. */
+const OPENING =
+  /^(?:El|La|Los|Las|Una?|Al|En|Con|Por|Para|Si|Se|Sus?|Cada|Cuando|Durante|Después|Luego|Est[aeo]s?|Así|Además|Amb[ao]s|También|No|Sin|Solo|Tod[ao]s?)\s/;
+
 /**
  * Parte el texto en oraciones. Una inicial («J. Bruner») o un decimal no
- * cierran la oración. Sin «lookbehind»: los iPhone con iOS anterior a 16.4 no
- * lo entienden y la página entera fallaría al cargar.
+ * cierran la oración; una letra al final («la fase S. La mitosis…») sí. Sin
+ * «lookbehind»: los iPhone con iOS anterior a 16.4 no lo entienden y la página
+ * entera fallaría al cargar.
  */
 export function splitSentences(text: string): string[] {
   const clean = text.replace(/\s+/g, " ").trim();
@@ -20,7 +25,7 @@ export function splitSentences(text: string): string[] {
   for (const match of clean.matchAll(/[.!?…]+["»”)]*\s+(?=[\p{Lu}¿¡"«“(])/gu)) {
     const end = (match.index ?? 0) + match[0].length;
     const sentence = clean.slice(start, end).trim();
-    if (/(^|\s)\p{Lu}\.$/u.test(sentence)) continue;
+    if (/(^|\s)\p{Lu}\.$/u.test(sentence) && !OPENING.test(clean.slice(end))) continue;
     sentences.push(sentence);
     start = end;
   }

@@ -32,6 +32,14 @@ describe("splitSentences", () => {
       "Fin",
     ]);
   });
+
+  it("una letra al final de la oración no es una inicial", () => {
+    expect(splitSentences("El ADN se copia en la fase S. La mitosis viene después. Lo describió W. Flemming.")).toEqual([
+      "El ADN se copia en la fase S.",
+      "La mitosis viene después.",
+      "Lo describió W. Flemming.",
+    ]);
+  });
 });
 
 describe("locateErrors", () => {

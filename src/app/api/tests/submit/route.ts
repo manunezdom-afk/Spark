@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-import { FAST_MODEL, friendlyAIError, getClaudeClient, readText, UserFacingError } from '@/lib/ai/claude';
+import { askNovaForJson, friendlyAIError, UserFacingError } from '@/lib/ai/nova';
 import { getSupabaseServerClient } from '@/lib/supabase/server';
 import {
   getSession,
@@ -16,8 +16,7 @@ import {
   gradeWritten,
   reviewFromTest,
 } from '@/lib/spark/test-grading';
-import { buildDesarrolloEvaluationPrompt } from '@/lib/spark/test-prompts';
-import { extractJsonPayload } from '@/lib/streaming/sse';
+import { buildDesarrolloEvaluationPrompt, GRADES_SCHEMA } from '@/lib/spark/test-prompts';
 
 import type {
   TestAnswer,
@@ -40,21 +39,21 @@ async function gradeWithAI(
   answers: TestAnswer[],
 ): Promise<{ results: TestQuestionResult[]; feedback: string }> {
   const { system, user } = buildDesarrolloEvaluationPrompt(answeredQuestions(questions, answers), answers);
-  const response = await getClaudeClient().messages.create({
-    model: FAST_MODEL,
-    max_tokens: 4000,
+  const parsed = await askNovaForJson<{
+    results: { question_id: number; score: number; feedback: string }[];
+    overall_feedback: string;
+  }>({
     system,
     messages: [{ role: 'user', content: user }],
+    maxTokens: 6000,
+    effort: 'low',
+    schema: GRADES_SCHEMA,
   });
-  const parsed = extractJsonPayload<{
-    results?: { question_id: number; score: number; feedback: string }[];
-    overall_feedback?: string;
-  }>(readText(response));
-  const results = parsed?.results && gradeWritten(questions, answers, parsed.results);
+  const results = parsed && gradeWritten(questions, answers, parsed.results);
   if (!results) {
     throw new UserFacingError('No pude corregir tu prueba. Intenta enviarla de nuevo.');
   }
-  return { results, feedback: parsed.overall_feedback?.trim() ?? '' };
+  return { results, feedback: parsed.overall_feedback.trim() };
 }
 
 export async function POST(request: NextRequest) {

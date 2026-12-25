@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { FAST_MODEL, friendlyAIError, getClaudeClient, readText } from "@/lib/ai/claude";
+import { askNova, friendlyAIError } from "@/lib/ai/nova";
 import { NOVA_HELP_SYSTEM } from "@/lib/nova/system-prompts";
 import { findMaterial } from "@/lib/spark/find-material";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
@@ -82,15 +82,13 @@ export async function POST(req: Request) {
     ]);
 
   try {
-    const message = await getClaudeClient().messages.create({
-      model: FAST_MODEL,
-      max_tokens: 700,
+    const answer = await askNova({
       system: `${NOVA_HELP_SYSTEM}\n\n# ESTA PERSONA\n${context}`,
       messages: [...history, { role: "user", content: question }],
+      maxTokens: 1500,
+      effort: "low",
     });
     await spendAiUse(db, user);
-
-    const answer = readText(message);
     if (!answer) throw new Error("respuesta vacía");
     return NextResponse.json({ answer });
   } catch (err) {

@@ -17,14 +17,14 @@ Los apuntes se escriben, se pegan o se suben en un archivo (PDF, Word, PowerPoin
 - **Next.js 15** App Router + **React** + **TypeScript** strict
 - **Tailwind 3** + **shadcn/ui** (Radix primitives) + **Lucide icons**
 - **Supabase** (Auth + Postgres + RLS, mismo proyecto que Focus/Kairos)
-- **Anthropic SDK** — Claude Sonnet 4.6 (sesiones y su nota) + Claude Haiku 4.5 (pruebas, tarjetas y preguntas sueltas). Los modelos se eligen en `src/lib/ai/claude.ts`
+- **OpenAI** (la misma IA que Focus): `gpt-5.6-luna`, por la API de respuestas y sin SDK. Todo pasa por `src/lib/ai/nova.ts`
 - **pdf.js** (PDF) + **fflate** (Word y PowerPoint) para leer archivos en el navegador
 - **next-pwa** + Vitest
 
 ## Setup
 
 ```bash
-cp .env.local.example .env.local       # llenar SUPABASE + ANTHROPIC keys
+cp .env.local.example .env.local       # llenar las claves de Supabase y de OpenAI
 npm install
 npm run dev                              # http://localhost:3000
 ```

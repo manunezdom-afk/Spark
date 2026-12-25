@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { COACH_MODEL, friendlyAIError, getClaudeClient, readText, UserFacingError } from "@/lib/ai/claude";
+import { askNovaForJson, friendlyAIError, UserFacingError } from "@/lib/ai/nova";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   getSession,
@@ -13,10 +13,13 @@ import {
 import { saveLearningOutcome } from "@/lib/spark/outcome";
 import { isTest } from "@/lib/spark/study-plan";
 import { emptyUserContext } from "@/lib/spark/user-context";
-import { extractJsonPayload } from "@/lib/streaming/sse";
 import { isHintRequest } from "@/modules/spark/conversation";
 import { usesNova } from "@/modules/spark/engines/catalog";
-import { buildEvaluatorPrompt, parseEvaluation } from "@/modules/spark/prompts/evaluator";
+import {
+  buildEvaluatorPrompt,
+  EVALUATION_SCHEMA,
+  parseEvaluation,
+} from "@/modules/spark/prompts/evaluator";
 import type { EngineContext, SessionEvaluation } from "@/modules/spark/types";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -70,13 +73,14 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
   let evaluation: SessionEvaluation;
   try {
     const { system, user: prompt } = buildEvaluatorPrompt(session.engine, ctx, turns);
-    const response = await getClaudeClient().messages.create({
-      model: COACH_MODEL,
-      max_tokens: 3000,
+    const response = await askNovaForJson<unknown>({
       system,
       messages: [{ role: "user", content: prompt }],
+      maxTokens: 4000,
+      effort: "low",
+      schema: EVALUATION_SCHEMA,
     });
-    const parsed = parseEvaluation(extractJsonPayload<unknown>(readText(response)));
+    const parsed = parseEvaluation(response);
     if (!parsed) throw new UserFacingError("No pude calcular tu resultado. Intenta terminar de nuevo.");
     evaluation = parsed;
   } catch (err) {

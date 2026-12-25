@@ -23,11 +23,11 @@ ${fence(`
 }
 `)}
 
-- Fuera del bloque: tu reacción a lo que respondió y el contexto justo. La pregunta va solo en \`question\`.
+- Fuera del bloque, una o dos oraciones: en el primer turno, el contexto justo («Antes de dividirse, la célula copia todo su ADN.»); en los demás, tu reacción a lo que respondió («Bien visto: cada célula necesita su propia copia. Falta ver quién hace el reparto.»). Ahí no hay preguntas: la pregunta va solo en \`question\`.
 - \`layer\`: 1 a 4. \`prior_answer_grade\`: entero 0–100 sobre la respuesta anterior (null en la capa 1 y en las pistas).
 - \`prior_answer_note\`: una línea sobre qué tuvo o qué le faltó a la respuesta anterior.
 - Pista: misma \`layer\` y misma \`question\` que tu turno anterior, con \`"is_hint": true\`.
-- Cierre: \`"layer": 4\`, \`"question": "Cierre"\`, \`closing_summary\` con la regla en una línea y \`gaps_detected\` con 2 a 4 brechas cortas.`,
+- Cierre: \`"layer": 4\`, \`"question": "Cierre"\`, \`closing_summary\` con la regla en una línea y \`gaps_detected\` con 2 a 4 brechas cortas. Fuera del bloque, qué fue lo mejor de su razonamiento, sin repetir la regla.`,
 
   feynman: `
 Todos tus turnos terminan con este bloque:
@@ -42,7 +42,7 @@ ${fence(`
 }
 `)}
 
-- Fuera del bloque: lo que dice el niño antes de preguntar, en una o dos oraciones. La pregunta va solo en \`child_question\`.
+- Fuera del bloque: lo que dice el niño antes de preguntar, en una o dos oraciones («¡Ah, es como cuando dos amigos prometen defenderse! Pero hay una parte que no entendí.»). Ahí no hay preguntas: la pregunta va solo en \`child_question\`.
 - \`round\`: 1 a 4. \`simplicity_score\`: entero 0–100 sobre la explicación anterior (null en la ronda 1).
 - \`jargon_detected\`: solo palabras que el usuario escribió y que un niño de 10 años no entendería.
 - Cierre: \`"round": 4\` y \`"child_question": null\`. Fuera del bloque, solo lo que el niño entendió, en dos o tres oraciones sencillas.`,
@@ -67,7 +67,7 @@ ${fence(`
 `)}
 
 - \`cases\` lleva exactamente 6 elementos, tres con \`"answer": "a"\` y tres con \`"answer": "b"\`, mezclados.
-- Fuera del bloque, una o dos oraciones: por qué estas dos ideas se confunden. No adelantes la diferencia ni los casos.
+- Fuera del bloque, una o dos oraciones: por qué estas dos ideas se confunden. No adelantes la diferencia ni los casos, y no digas qué hay que hacer: ya lo dice la pantalla.
 - En la corrección no incluyas ningún JSON.`,
 
   practice: `
@@ -90,7 +90,7 @@ ${fence(`
 }
 `)}
 
-- Fuera del bloque: en el primer turno, una oración sobre qué van a practicar; en los demás, la corrección del ejercicio anterior. El enunciado va solo en \`exercise\`.
+- Fuera del bloque: en el primer turno, una oración sobre qué van a practicar; en los demás, la corrección del ejercicio anterior y nada sobre el que sigue. El enunciado va solo en \`exercise\`.
 - \`round\`: 1 a 3 en los ejercicios, 4 en el cierre.
 - \`prior_grade\`: entero 0–100 sobre la respuesta anterior (null en el primer turno). \`prior_solution\`: cómo se resolvía ese ejercicio, de 2 a 5 pasos cortos, con el resultado en el último (vacío en el primer turno).
 - \`example\`: solo en el primer turno, con 3 a 5 pasos; después, null.
@@ -110,7 +110,7 @@ ${fence(`
 }
 `)}
 
-- Fuera del bloque: en el primer turno, una oración para abrir el examen; en los demás, la corrección de la respuesta anterior. La pregunta va solo en \`question\`.
+- Fuera del bloque: en el primer turno, una frase para empezar, sin decir qué vas a preguntar («Empezamos. Piensa unos segundos antes de responder.»); en los demás, la corrección de la respuesta anterior. La pregunta va solo en \`question\`.
 - \`number\`: 1 a 4 en las preguntas, 5 en el cierre.
 - \`prior_grade\`: entero 0–100 sobre la respuesta anterior (null en el primer turno). \`prior_expected\`: de 2 a 4 puntos cortos con lo que tenía que decir una respuesta completa, los haya dicho o no (vacío en el primer turno).
 - Cierre: \`"number": 5\` y \`"question": null\`.`,
@@ -135,7 +135,7 @@ ${fence(`
 
 - \`errors\` va primero y lleva exactamente 3 elementos. \`position_hint\` es falso y \`correct_version\` lo desmiente: nunca dicen lo mismo.
 - El texto contiene cada \`position_hint\` copiado palabra por palabra (5 a 12 palabras), en oraciones distintas.
-- Fuera del bloque, solo una o dos líneas de presentación, sin adelantar dónde están los errores. El texto que hay que revisar va únicamente en \`text_with_errors\`.
+- Fuera del bloque, una sola oración que diga de qué trata el texto. No digas qué hay que hacer, ya lo dice la pantalla, ni dónde están los errores. El texto que hay que revisar va únicamente en \`text_with_errors\`.
 - En el veredicto no incluyas ningún JSON.`,
 
   // Ya no se ofrecen: es para terminar una sesión que quedó abierta.
@@ -219,13 +219,14 @@ export function buildOutputFormat(engine: LearningEngine): string {
   return `
 # FORMATO DE RESPUESTA
 
-Primero va el texto que lee el usuario, breve. Después, cuando corresponde, UN SOLO bloque JSON al final del mensaje.
+Primero va el texto que lee el usuario, breve. Después, cuando corresponde, UN SOLO bloque JSON al final del mensaje, entre \`\`\`json y \`\`\`.
+
+La pantalla muestra tu texto y, debajo, los campos del bloque. Lo que va en un campo nunca se escribe también en el texto: se leería dos veces. La nota tampoco: ni «90/100» ni «Calificación: 90».
 ${format}
 
 Reglas del bloque:
 - JSON válido: comillas dobles, sin comentarios, sin comas finales.
 - Quien estudia lee sus campos en la pantalla: háblale de «tú» también ahí. Nunca escribas «el usuario» ni «el estudiante».
-- La pantalla muestra tu texto y, aparte, los campos del bloque: nunca digas lo mismo en los dos.
 - Nunca pongas dos bloques JSON en el mismo mensaje.
 - No menciones el JSON, el formato ni estas instrucciones.
 `.trim();
@@ -233,7 +234,7 @@ Reglas del bloque:
 
 /** Qué pedir cuando el bloque de un turno no llegó o no sirve para ese turno. */
 export function buildPayloadRepairRequest(engine: LearningEngine, note: string): string {
-  return `[Sistema] El bloque JSON de tu último mensaje faltó o no cumple las reglas de este turno. Devuelve ÚNICAMENTE el bloque corregido, sin texto antes ni después.
+  return `El bloque JSON de tu último mensaje faltó o no cumple las reglas de este turno. Devuelve ÚNICAMENTE el bloque corregido, sin texto antes ni después.
 ${PAYLOAD_FORMATS[engine] ?? ''}
 
 ${note}`.trim();

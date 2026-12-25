@@ -63,11 +63,12 @@ describe("buildConversation", () => {
   it("no envía mensajes vacíos", () => {
     expect(buildConversation(turns(["assistant", "  "]))).toHaveLength(1);
   });
-  it("la indicación del turno va al final y no se arrastra a la siguiente conversación", () => {
-    expect(buildConversation([], "<turno>1</turno>").at(-1)?.content).toBe("Inicia la sesión.\n\n<turno>1</turno>");
+  it("la indicación del turno va al final y aparte: no es algo que haya dicho quien estudia", () => {
+    expect(buildConversation([], "Paso 1").at(-1)).toEqual({ role: "developer", content: "Paso 1" });
     expect(buildConversation([]).at(-1)?.content).toBe("Inicia la sesión.");
-    const messages = buildConversation(turns(["assistant", "¿Por qué?"], ["user", "Por la luz"]), "<turno>2</turno>");
-    expect(messages.map((m) => m.content.includes("<turno>"))).toEqual([false, false, true]);
+    const messages = buildConversation(turns(["assistant", "¿Por qué?"], ["user", "Por la luz"]), "Paso 2");
+    expect(messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "developer"]);
+    expect(messages.at(-2)?.content).toBe("Por la luz");
   });
 });
 

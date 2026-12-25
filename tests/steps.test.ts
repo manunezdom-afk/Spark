@@ -72,7 +72,7 @@ describe("qué paso toca", () => {
   });
 
   it("la indicación dice el turno y qué hacer", () => {
-    expect(stepNote("socratic", currentStep("socratic", after(1)))).toMatch(/^<turno>2 de 5\. Capa 2.*<\/turno>$/);
+    expect(stepNote("socratic", currentStep("socratic", after(1)))).toMatch(/^Te toca el paso 2 de 5\. Capa 2/);
     const hint = turns(["assistant", "¿Por qué?"], ["user", HINT_MESSAGE]);
     expect(stepNote("socratic", currentStep("socratic", hint))).toContain("pista");
   });

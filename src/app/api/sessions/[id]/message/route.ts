@@ -1,6 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import type Anthropic from "@anthropic-ai/sdk";
-import { COACH_MODEL, friendlyAIError, getClaudeClient, readText, UserFacingError } from "@/lib/ai/claude";
+import { askNova, friendlyAIError, streamNova, UserFacingError } from "@/lib/ai/nova";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import {
   getSession,
@@ -164,12 +163,6 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       history,
     );
 
-  // Las instrucciones no cambian durante la sesión: guardarlas en caché
-  // abarata y acelera cada turno después del primero.
-  const system: Anthropic.TextBlockParam[] = [
-    { type: "text", text: systemPrompt, cache_control: { type: "ephemeral" } },
-  ];
-
   return sseStream(async (push, close, signal) => {
     if (userTurn) push({ event: "user-turn", data: userTurn });
     else if (priorTurns.length) push({ event: "turns", data: priorTurns });
@@ -184,25 +177,21 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       });
     }
 
-    const client = getClaudeClient();
+    // Las instrucciones no cambian durante la sesión: `reuse` abarata cada
+    // turno después del primero.
+    const request = { system: systemPrompt, maxTokens: MAX_TOKENS, effort: "low", reuse: true, signal } as const;
     let accumulated = "";
     let quotaCharged = false;
 
     try {
-      const stream = client.messages.stream(
-        { model: COACH_MODEL, max_tokens: MAX_TOKENS, system, messages },
-        { signal },
-      );
-
-      for await (const event of stream) {
-        if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
+      for await (const chunk of streamNova({ ...request, messages })) {
         if (!quotaCharged) {
           quotaCharged = true;
           const warning = lowUsageWarning(await spendAiUse(db, user));
           if (warning) push({ event: "warning", data: { message: warning } });
         }
-        accumulated += event.delta.text;
-        push({ event: "text-delta", data: { chunk: event.delta.text } });
+        accumulated += chunk;
+        push({ event: "text-delta", data: { chunk } });
       }
 
       let payload = readPayload(accumulated);
@@ -210,20 +199,15 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       // La pantalla se dibuja con el bloque estructurado. Si no llegó, llegó
       // roto o es de otro paso, se pide solo ese bloque una vez más.
       if (needsRepair(engine, step, payload)) {
-        const repaired = await client.messages.create(
-          {
-            model: COACH_MODEL,
-            max_tokens: MAX_TOKENS,
-            system,
-            messages: [
-              ...messages,
-              { role: "assistant", content: accumulated.trim() || "(respuesta vacía)" },
-              { role: "user", content: buildPayloadRepairRequest(engine, note) },
-            ],
-          },
-          { signal },
-        );
-        payload = readPayload(readText(repaired)) ?? payload;
+        const repaired = await askNova({
+          ...request,
+          messages: [
+            ...messages,
+            { role: "assistant", content: accumulated.trim() || "(respuesta vacía)" },
+            { role: "developer", content: buildPayloadRepairRequest(engine, note) },
+          ],
+        });
+        payload = readPayload(repaired) ?? payload;
       }
 
       const displayText = stripJsonBlock(accumulated);

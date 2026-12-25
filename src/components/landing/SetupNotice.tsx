@@ -3,10 +3,10 @@ import { cn } from "@/lib/utils/cn";
 import { BrandOrb } from "@/components/brand/BrandOrb";
 
 /** Solo en desarrollo: faltan claves en `.env.local` y la app no puede arrancar. */
-export function SetupNotice({ supabase, anthropic }: { supabase: boolean; anthropic: boolean }) {
+export function SetupNotice({ supabase, ai }: { supabase: boolean; ai: boolean }) {
   const rows = [
     { label: "Supabase", ready: supabase, keys: "NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_ANON_KEY" },
-    { label: "Anthropic", ready: anthropic, keys: "ANTHROPIC_API_KEY" },
+    { label: "OpenAI", ready: ai, keys: "OPENAI_API_KEY" },
   ];
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-6 px-5 py-12">

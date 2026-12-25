@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 
-import { FAST_MODEL, friendlyAIError, getClaudeClient, readText } from "@/lib/ai/claude";
+import { askNovaForJson, friendlyAIError } from "@/lib/ai/nova";
+import { list, object, string, stringOrNull } from "@/lib/ai/schema";
 import { limitMessage } from "@/lib/spark/limits";
 import { getAiUsage, getDeckCards, getTopic, insertFlashcards, spendAiUse } from "@/lib/spark/queries";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { extractJsonPayload } from "@/lib/streaming/sse";
 import { buildKairosContext } from "@/lib/spark/kairos-bridge";
 
 import { clipMaterial, spreadMaterial } from "@/modules/spark/material";
@@ -20,23 +20,18 @@ const KNOWN_CARDS = 60;
 
 const SYSTEM = `Eres Nova generando tarjetas de repaso para Spark.
 
-Devuelve EXCLUSIVAMENTE un bloque JSON con esta forma:
-\`\`\`json
-{
-  "cards": [
-    { "front": "Pregunta corta y específica", "back": "Respuesta de 1-3 oraciones", "hint": "Pista opcional muy breve" }
-  ]
-}
-\`\`\`
-
 Reglas:
 - Cada tarjeta evalúa UN concepto. No mezcles ideas.
-- "front" es una pregunta directa, no una frase incompleta.
-- "back" es la respuesta mínima suficiente para evaluar comprensión.
-- "hint" es opcional. Solo úsalo si la pregunta puede confundirse con otra.
+- "front" es una pregunta directa, corta y específica, no una frase incompleta.
+- "back" es la respuesta mínima suficiente para evaluar comprensión, en 1 a 3 oraciones.
+- "hint" es una pista muy breve, solo si la pregunta puede confundirse con otra; si no, null.
 - No incluyas numeración ("Pregunta 1:") ni etiquetas.
 - Si te muestro las tarjetas que ya tiene, pregunta por otras ideas.
 - Español neutro con "tú".`;
+
+const SCHEMA = object({
+  cards: list(object({ front: string, back: string, hint: stringOrNull })),
+});
 
 export async function POST(req: Request) {
   const db = await getSupabaseServerClient();
@@ -103,18 +98,16 @@ export async function POST(req: Request) {
   ].join("\n");
 
   try {
-    const response = await getClaudeClient().messages.create({
-      model: FAST_MODEL,
-      max_tokens: 2000,
+    const parsed = await askNovaForJson<{
+      cards: { front: string; back: string; hint: string | null }[];
+    }>({
       system: SYSTEM,
       messages: [{ role: "user", content: userPrompt }],
+      maxTokens: 3000,
+      effort: "low",
+      schema: SCHEMA,
     });
-
     await spendAiUse(db, user);
-    const raw = readText(response);
-    const parsed = extractJsonPayload<{
-      cards: { front: string; back: string; hint?: string }[];
-    }>(raw);
 
     if (!parsed?.cards?.length) {
       return NextResponse.json(

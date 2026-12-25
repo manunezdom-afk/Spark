@@ -1,14 +1,14 @@
 // Funciones puras sobre los turnos de una sesión, compartidas por el servidor
 // (qué se le manda a la IA) y las pantallas (en qué punto va la sesión).
 
+import type { NovaMessage } from "@/lib/ai/nova";
+
 import type { SendMessageRequest, SparkSessionTurn } from "./types";
 
 /** Largo máximo de una respuesta del usuario. */
 export const MAX_ANSWER_CHARS = 8000;
 
-type Message = { role: "user" | "assistant"; content: string };
-
-const KICKOFF: Message = { role: "user", content: "Inicia la sesión." };
+const KICKOFF: NovaMessage = { role: "user", content: "Inicia la sesión." };
 
 /**
  * Convierte los turnos guardados en la conversación que lee la IA.
@@ -16,11 +16,11 @@ const KICKOFF: Message = { role: "user", content: "Inicia la sesión." };
  *   la base, así que se repone aquí en cada turno.
  * - El payload vuelve a su bloque JSON para que Nova recuerde qué preguntó y
  *   mantenga el formato.
- * - `note` va al final del último mensaje: es lo último que lee antes de
- *   responder. Tampoco se guarda.
+ * - `note` va al final, como indicación de la app y no de quien estudia: es lo
+ *   último que lee antes de responder. Tampoco se guarda.
  */
-export function buildConversation(turns: SparkSessionTurn[], note = ""): Message[] {
-  const messages: Message[] = [{ ...KICKOFF }];
+export function buildConversation(turns: SparkSessionTurn[], note = ""): NovaMessage[] {
+  const messages: NovaMessage[] = [KICKOFF];
   for (const turn of turns) {
     const text = turn.content.trim();
     if (turn.role === "assistant") {
@@ -33,8 +33,7 @@ export function buildConversation(turns: SparkSessionTurn[], note = ""): Message
       messages.push({ role: "user", content: text });
     }
   }
-  const last = messages[messages.length - 1];
-  if (note && last.role === "user") last.content += `\n\n${note}`;
+  if (note) messages.push({ role: "developer", content: note });
   return messages;
 }
 

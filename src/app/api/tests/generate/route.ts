@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-import { FAST_MODEL, friendlyAIError, getClaudeClient, readText, UserFacingError } from '@/lib/ai/claude';
+import { askNovaForJson, friendlyAIError, UserFacingError } from '@/lib/ai/nova';
 import { getSupabaseServerClient } from '@/lib/supabase/server';
 import {
   createSession,
@@ -17,8 +17,8 @@ import {
   buildAlternativasGenerationPrompt,
   buildDesarrolloGenerationPrompt,
   buildVerdaderoFalsoGenerationPrompt,
+  QUESTIONS_SCHEMA,
 } from '@/lib/spark/test-prompts';
-import { extractJsonPayload } from '@/lib/streaming/sse';
 import { getUserTimeZone } from '@/lib/time/user-zone';
 
 import { MAX_TEST_TOPICS } from '@/modules/spark/engines/catalog';
@@ -76,14 +76,13 @@ export async function POST(request: NextRequest) {
   try {
     const exam = await getNextDeadline(db, user.id, await getUserTimeZone(), topics);
     const prompt = PROMPTS[testType](topics, count);
-    const response = await getClaudeClient().messages.create({
-      model: FAST_MODEL,
-      max_tokens: 8000,
+    const parsed = await askNovaForJson<{ questions: unknown }>({
       system: prompt.system,
       messages: [{ role: 'user', content: [prompt.user, material].filter(Boolean).join('\n\n') }],
+      maxTokens: 10_000,
+      effort: 'low',
+      schema: QUESTIONS_SCHEMA[testType],
     });
-
-    const parsed = extractJsonPayload<{ questions?: unknown }>(readText(response));
     const questions = sanitizeQuestions(parsed?.questions, testType, count);
     if (!questions.length) {
       throw new UserFacingError('No pude armar una prueba con ese material. Intenta de nuevo.');

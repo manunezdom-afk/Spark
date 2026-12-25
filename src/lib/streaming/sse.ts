@@ -24,9 +24,9 @@ export function sseStream(
 ): Response {
   const encoder = new TextEncoder();
   // The AbortController fires when the client disconnects (navigates away,
-  // closes the tab, etc.). Generators that own an upstream call — Anthropic
-  // streams especially — must pass this signal through so the upstream is
-  // cancelled too. Without it, Anthropic keeps generating tokens that nobody
+  // closes the tab, etc.). Generators that own an upstream call — the AI
+  // stream especially — must pass this signal through so the upstream is
+  // cancelled too. Without it, the AI keeps generating tokens that nobody
   // will ever read.
   const abortController = new AbortController();
   let closed = false;
@@ -80,15 +80,19 @@ export function sseStream(
   });
 }
 
+/** Un bloque sin las marcas ```json: la IA las olvida cuando solo devuelve eso. */
+const BARE_BLOCK = /(?:^|\n)\s*(\{\s*"type"\s*:[\s\S]*)$/;
+
 export function extractJsonPayload<T>(text: string): T | null {
   // Walk every ```json ... ``` block and return the LAST one that parses.
   // Nova frequently writes prose with backticks before the real payload, and
   // the legacy "first match" behavior swallowed the intended JSON when the
   // earlier block was prose-only or malformed.
-  const blocks = [...text.matchAll(/```json\s*\n?([\s\S]*?)\n?```/g)];
-  for (let i = blocks.length - 1; i >= 0; i--) {
+  const blocks = [...text.matchAll(/```json\s*\n?([\s\S]*?)\n?```/g)].map(([, json]) => json);
+  const [, bare] = BARE_BLOCK.exec(text) ?? [];
+  for (const json of [bare, ...blocks.reverse()]) {
     try {
-      return JSON.parse(blocks[i][1]) as T;
+      if (json) return JSON.parse(json) as T;
     } catch {
       // try the previous block
     }
@@ -101,5 +105,5 @@ export function extractJsonPayload<T>(text: string): T | null {
  * (respuesta cortada): al usuario nunca le llega código.
  */
 export function stripJsonBlock(text: string): string {
-  return text.replace(/```json[\s\S]*?(?:```|$)/g, "").trim();
+  return text.replace(/```json[\s\S]*?(?:```|$)/g, "").replace(BARE_BLOCK, "").trim();
 }

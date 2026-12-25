@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import Anthropic from "@anthropic-ai/sdk";
-
-import { friendlyAIError } from "@/lib/ai/claude";
 import {
   aiUsage,
   isLimitMessage,
   isLow,
-  isNovaOut,
   limitMessage,
   lowUsageWarning,
   NOVA_DOWN_MESSAGE,
@@ -39,24 +35,6 @@ describe("respuestas de Nova por día", () => {
 });
 
 describe("cuando Nova no puede contestar", () => {
-  const failure = (status: number, message: string) =>
-    Anthropic.APIError.generate(status, { error: { message } }, message, new Headers());
-
-  it("distingue lo que se arregla reintentando de lo que no", () => {
-    for (const err of [
-      failure(400, "Your credit balance is too low to access the Anthropic API."),
-      failure(401, "invalid x-api-key"),
-      failure(403, "Your organization has been disabled"),
-      failure(404, "model: claude-viejo"),
-    ]) {
-      expect(friendlyAIError(err)).toBe(NOVA_DOWN_MESSAGE);
-    }
-    for (const err of [failure(429, "rate limit"), failure(529, "Overloaded"), failure(500, "boom")]) {
-      expect(friendlyAIError(err)).toContain("intenta de nuevo");
-      expect(isNovaOut(friendlyAIError(err))).toBe(false);
-    }
-  });
-
   it("lo recuerda para proponer otra cosa, y lo olvida en cuanto contesta", () => {
     const remembered = () => document.cookie.includes(`${NOVA_COOKIE}=off`);
     noteNovaReply("Nova tiene mucha demanda.");

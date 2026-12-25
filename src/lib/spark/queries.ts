@@ -457,7 +457,7 @@ export async function appendTurn(
 
 // Returns the turn_index the next inserted turn should use, computed
 // from the current MAX in the DB rather than a snapshot taken at the
-// start of the request. Routes that hold a long-running stream (Anthropic
+// start of the request. Routes that hold a long-running stream (the AI
 // can take 10–30s) should call this RIGHT BEFORE each appendTurn to
 // avoid colliding with concurrent inserts.
 export async function getNextTurnIndex(

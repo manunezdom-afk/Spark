@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { FAST_MODEL, friendlyAIError, getClaudeClient, readText } from "@/lib/ai/claude";
+import { askNova, friendlyAIError } from "@/lib/ai/nova";
 import { limitMessage } from "@/lib/spark/limits";
 import {
   getAiUsage,
@@ -107,17 +107,15 @@ export async function POST(req: Request) {
   const system = SYSTEMS[mode];
 
   try {
-    const response = await getClaudeClient().messages.create({
-      model: FAST_MODEL,
-      max_tokens: 900,
+    const answer = await askNova({
       system,
       messages: [{ role: "user", content: userMessage }],
+      maxTokens: 1500,
+      effort: "low",
     });
-
     await spendAiUse(db, user);
-    const text = readText(response);
-
-    return NextResponse.json({ answer: text, mode });
+    if (!answer) throw new Error("respuesta vacía");
+    return NextResponse.json({ answer, mode });
   } catch (err) {
     console.error("[nova/summarize]", err);
     return NextResponse.json(

@@ -36,9 +36,21 @@ describe("extractJsonPayload", () => {
     const out = extractJsonPayload<{ a: number }>(text);
     expect(out).toEqual({ a: 1 });
   });
+
+  it("entiende un bloque al que le faltan las marcas", () => {
+    expect(extractJsonPayload('{"type":"oral","number":2}')).toEqual({ type: "oral", number: 2 });
+    expect(extractJsonPayload('Bien.\n\n{\n  "type": "oral",\n  "number": 2\n}\n')).toEqual({ type: "oral", number: 2 });
+    expect(extractJsonPayload('Escribe {"type": "x"} en tu código.')).toBeNull();
+  });
 });
 
 describe("stripJsonBlock", () => {
+  it("tampoco muestra un bloque sin marcas, ni a medio escribir", () => {
+    expect(stripJsonBlock('Bien.\n\n{"type":"oral","number":2}')).toBe("Bien.");
+    expect(stripJsonBlock('Bien.\n{ "type": "or')).toBe("Bien.");
+    expect(stripJsonBlock('Usa {"type": "x"} aquí.')).toBe('Usa {"type": "x"} aquí.');
+  });
+
   it("removes the json block from text", () => {
     const text = "Texto. ```json\n{\"a\":1}\n```";
     expect(stripJsonBlock(text)).toBe("Texto.");

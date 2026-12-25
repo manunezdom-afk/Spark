@@ -14,8 +14,9 @@ export default function LandingPage() {
   const supabase = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
-  const anthropic = Boolean(process.env.ANTHROPIC_API_KEY);
-  if (!supabase || !anthropic) return <SetupNotice supabase={supabase} anthropic={anthropic} />;
+  // Sin la IA quedan métodos que funcionan: publicada, la portada se ve igual.
+  const ai = Boolean(process.env.OPENAI_API_KEY) || process.env.NODE_ENV === "production";
+  if (!supabase || !ai) return <SetupNotice supabase={supabase} ai={ai} />;
 
   return (
     <div className="relative isolate overflow-x-clip">
